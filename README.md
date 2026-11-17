@@ -6,8 +6,14 @@ click. A small admin is where an issue is written and sent.
 
 ## Status
 
-Nothing is built yet. The design comes first, as a clickable mock in a pull request, and the
-service follows it.
+Nothing is built yet. The design comes first, and the service follows it.
+
+The design is a clickable mock of every page and email in
+[`docs/plans/newsletter/`](docs/plans/newsletter/). Open
+`docs/plans/newsletter/mockup.html` in a browser: it needs no network and no account, and the
+bar at the foot of every page reaches every screen. That folder's
+[README](docs/plans/newsletter/README.md) lists the screens and the questions the design
+leaves open.
 
 ## Where it fits
 
@@ -43,4 +49,6 @@ and [SECURITY.md](SECURITY.md) says how to report a vulnerability privately.
 
 ## Licence
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE). The fonts keep their own licence, the SIL Open
+Font License 1.1, and the photographs are machine-generated: [NOTICE](NOTICE) has the terms
+for both.
