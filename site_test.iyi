@@ -1,0 +1,27 @@
+module site_test
+
+import web/iyi_web/router::{RouteHandler}
+import web/iyi_web/harness::*
+import src/site::{site_routes}
+
+app = RouteHandler.new(site_routes)
+home = dispatch(app, "GET", "/").response
+assert home.status_code == 200
+assert home.body.includes?("action=\"/subscribe\"")
+assert home.body.includes?("No issues have been sent yet.")
+archive = dispatch(app, "GET", "/archive").response
+assert archive.status_code == 200
+assert archive.body.includes?("No issues have been sent yet.")
+closed = dispatch(app, "POST", "/subscribe").response
+assert closed.status_code == 503
+assert closed.body.includes?("Subscribing is not open yet.")
+assert closed.body.includes?("action=\"/subscribe\"")
+health = dispatch(app, "GET", "/health").response
+assert health.status_code == 200 && health.body == "ok"
+missing = dispatch(app, "GET", "/not-here").response
+assert missing.status_code == 404
+issue = dispatch(app, "GET", "/issues/1").response
+assert issue.status_code == 404
+[home.body, archive.body, closed.body, missing.body, issue.body].each do |body|
+  assert !body.includes?("http://") && !body.includes?("https://")
+end

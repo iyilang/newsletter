@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title %></title>
+<link rel="stylesheet" href="/site.css">
+</head>
+<body data-view="<%= view %>">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="/">the iyi newsletter</a>
+    <nav class="sitenav" aria-label="Site">
+      <a href="/"<% if view == "home" %> aria-current="page"<% end %>>Subscribe</a>
+      <a href="/archive"<% if view == "archive" %> aria-current="page"<% end %>>Archive</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<%= content %>
+</main>
+<footer class="colophon">
+  <div class="wrap">
+    <a class="wordmark" href="/">the iyi newsletter</a>
+    <nav aria-label="Footer"><a href="/">Subscribe</a><a href="/archive">Archive</a></nav>
+    <p>Issues quote the iyi README and say where each number comes from.</p>
+  </div>
+</footer>
+</body>
+</html>
