@@ -11,5 +11,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=build /newsletter /usr/local/bin/newsletter
 WORKDIR /app
 COPY --from=build /src/public/ /app/public/
+COPY --from=build /src/db/migrations/ /app/db/migrations/
 USER 10001
 ENTRYPOINT ["/usr/local/bin/newsletter"]

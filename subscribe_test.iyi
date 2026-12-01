@@ -1,0 +1,190 @@
+module subscribe_test
+
+import web/iyi_web/router::{RouteHandler}
+import web/iyi_web/harness::*
+import std/env::{ENV}
+import db/db/core::{Database}
+import src/storage::{open_database}
+import src/mail::{Mailer, Message, MailError}
+import src/emails::{confirm_html, note_html}
+import src/subscribers::{Subscriptions}
+import src/site::{site_routes}
+
+BASE = "https://iyi-newsletter.example.test"
+
+# The mailer the tests use. The app has no in-memory mailer: vet forbids code
+# that nothing in the app reaches, so the fake lives with the tests.
+class MemoryMailer < Mailer
+  getter sent : Array(Message)
+
+  def initialize
+    @sent = [] of Message
+  end
+
+  def deliver(message : Message) : String | MailError
+    @sent << message
+    "memory-#{@sent.size}"
+  end
+end
+
+class Rig
+  getter app : RouteHandler
+  getter mailer : MemoryMailer
+  getter db : Database
+
+  def initialize(@app : RouteHandler, @mailer : MemoryMailer, @db : Database)
+  end
+end
+
+# A migrated database, emptied, with the subscription service on top of it.
+def rig(url : String, allowlist : Array(String)) : Rig
+  database = open_database(url).or_panic
+  database.exec("truncate subscribers, attempts restart identity").or_panic
+  mailer = MemoryMailer.new
+  subs = Subscriptions.new(database, mailer, BASE, "newsletter@example.test", allowlist)
+  Rig.new(RouteHandler.new(site_routes(subs)), mailer, database)
+end
+
+def send_form(rig : Rig, path : String, body : String) : Tuple(Int32, String)
+  response = dispatch(rig.app, form_request("POST", path, body)).response
+  {response.status_code, response.body}
+end
+
+def send_get(rig : Rig, path : String) : Tuple(Int32, String)
+  response = dispatch(rig.app, "GET", path).response
+  {response.status_code, response.body}
+end
+
+def subscribe(rig : Rig, address : String) : Tuple(Int32, String)
+  send_form(rig, "/subscribe", "email=" + address)
+end
+
+# The token in the newest confirmation email: the text after /confirm/.
+def newest_token(rig : Rig) : String
+  text = rig.mailer.sent[rig.mailer.sent.size - 1].text
+  text.split("/confirm/")[1].split("\n")[0]
+end
+
+def status_of(rig : Rig, key : String) : String
+  rig.db.query_one("select status from subscribers where email_key = $1", key, as: String).or_panic
+end
+
+# Moves every attempt two minutes back, out of the one-per-minute window only.
+def age_attempts(rig : Rig)
+  rig.db.exec("update attempts set at = at - interval '2 minutes'").or_panic
+end
+
+# Pure checks: every template escapes the address.
+hostile = "a<b\"c@example.test"
+assert !confirm_html(hostile, BASE + "/confirm/t").includes?("a<b\"c")
+assert confirm_html(hostile, BASE + "/confirm/t").includes?("a&lt;b&quot;c@example.test")
+assert !note_html(hostile).includes?("a<b\"c")
+assert note_html(hostile).includes?("a&lt;b&quot;c@example.test")
+
+url = ENV["DATABASE_URL"]?
+if url.nil?
+  puts "subscribe tests skipped: DATABASE_URL is not set"
+else
+  # The double opt-in path, with the confirm link only ever opening a form.
+  r = rig(url, [] of String)
+  sub = subscribe(r, "reader@example.test")
+  assert sub[0] == 200 && sub[1].includes?("Check your inbox")
+  assert r.mailer.sent.size == 1
+  assert r.mailer.sent[0].to == "reader@example.test"
+  assert r.mailer.sent[0].subject == "Confirm your address for the iyi newsletter"
+  assert status_of(r, "reader@example.test") == "pending"
+  token = newest_token(r)
+  get_confirm = send_get(r, "/confirm/" + token)
+  assert get_confirm[0] == 200 && get_confirm[1].includes?("action=\"/confirm/" + token)
+  assert status_of(r, "reader@example.test") == "pending"
+  post_confirm = send_form(r, "/confirm/" + token, "")
+  assert post_confirm[0] == 200 && post_confirm[1].includes?("You are subscribed")
+  assert status_of(r, "reader@example.test") == "confirmed"
+  again = send_form(r, "/confirm/" + token, "")
+  assert again[0] == 410
+
+  # An expired token lands on the expired page.
+  r = rig(url, [] of String)
+  subscribe(r, "late@example.test")
+  r.db.exec("update subscribers set confirm_expires_at = now() - interval '1 second'").or_panic
+  expired = send_form(r, "/confirm/" + newest_token(r), "")
+  assert expired[0] == 410 && expired[1].includes?("This link has expired")
+  assert status_of(r, "late@example.test") == "pending"
+
+  # A newer token replaces the older one.
+  r = rig(url, [] of String)
+  subscribe(r, "twice@example.test")
+  first = newest_token(r)
+  age_attempts(r)
+  subscribe(r, "twice@example.test")
+  second = newest_token(r)
+  assert first != second
+  assert send_form(r, "/confirm/" + first, "")[0] == 410
+  assert send_form(r, "/confirm/" + second, "")[0] == 200
+  assert status_of(r, "twice@example.test") == "confirmed"
+
+  # One mail per address per 60 seconds.
+  r = rig(url, [] of String)
+  subscribe(r, "minute@example.test")
+  limited = subscribe(r, "minute@example.test")
+  assert limited[0] == 429
+  assert r.mailer.sent.size == 1
+
+  # Three mails per address per 24 hours: the fourth is refused.
+  r = rig(url, [] of String)
+  subscribe(r, "day@example.test")
+  age_attempts(r)
+  subscribe(r, "day@example.test")
+  age_attempts(r)
+  subscribe(r, "day@example.test")
+  assert r.mailer.sent.size == 3
+  age_attempts(r)
+  assert subscribe(r, "day@example.test")[0] == 429
+  assert r.mailer.sent.size == 3
+
+  # Fifty mails for the whole service per hour: the fifty-first is refused.
+  r = rig(url, [] of String)
+  r.db.exec("insert into attempts (kind, key) select 'mail', 'filler' from generate_series(1, 49)").or_panic
+  assert subscribe(r, "fiftieth@example.test")[0] == 200
+  assert subscribe(r, "fiftyfirst@example.test")[0] == 429
+  assert r.mailer.sent.size == 1
+
+  # Only the allowlist ever reaches the mailer.
+  r = rig(url, ["owner@example.test"])
+  refused = subscribe(r, "stranger@example.test")
+  assert refused[0] == 422 && refused[1].includes?("This test site only sends to its test addresses")
+  assert r.mailer.sent.size == 0
+  assert subscribe(r, "Owner@Example.test")[0] == 200
+  assert r.mailer.sent.size == 1
+
+  # An address already confirmed gets the note and the same page as a new one.
+  r = rig(url, [] of String)
+  subscribe(r, "known@example.test")
+  send_form(r, "/confirm/" + newest_token(r), "")
+  age_attempts(r)
+  known = subscribe(r, "known@example.test")
+  fresh_page = subscribe(r, "newcomer@example.test")
+  assert known[0] == 200 && fresh_page[0] == 200
+  assert known[1] == fresh_page[1]
+  assert r.mailer.sent.size == 3
+  assert r.mailer.sent[1].subject == "You are already subscribed to the iyi newsletter"
+  assert r.mailer.sent[1].to == "known@example.test"
+  assert status_of(r, "known@example.test") == "confirmed"
+
+  # One-click unsubscribe, with no session and no CSRF token.
+  r = rig(url, [] of String)
+  subscribe(r, "leaving@example.test")
+  send_form(r, "/confirm/" + newest_token(r), "")
+  unsub = r.db.query_one("select unsubscribe_token from subscribers where email_key = $1", "leaving@example.test", as: String).or_panic
+  shown = send_get(r, "/unsubscribe/" + unsub)
+  assert shown[0] == 200 && shown[1].includes?("action=\"/unsubscribe/" + unsub)
+  gone = send_form(r, "/unsubscribe/" + unsub, "List-Unsubscribe=One-Click")
+  assert gone[0] == 200 && gone[1].includes?("You are unsubscribed")
+  assert status_of(r, "leaving@example.test") == "unsubscribed"
+  assert send_form(r, "/unsubscribe/not-a-token", "")[0] == 404
+
+  # Health answers from the database.
+  r = rig(url, [] of String)
+  health = send_get(r, "/health")
+  assert health[0] == 200 && health[1] == "ok"
+end

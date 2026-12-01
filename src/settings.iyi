@@ -1,0 +1,45 @@
+module src/settings
+
+import std/env::{ENV}
+
+# The configuration read at boot (contract C7). BASE_URL and IYI_WEB_ENV are
+# always required. DATABASE_URL, RESEND_API_KEY, FROM_ADDRESS and
+# RECIPIENT_ALLOWLIST are optional here: subscribing opens only when all of
+# them are set (see src/boot.iyi), so the public pages keep serving first.
+pub class Settings
+  getter base_url : String
+  getter database_url : String?
+  getter resend_key : String?
+  getter from_address : String?
+  getter allowlist : Array(String)
+
+  def initialize(@base_url : String, @database_url : String?, @resend_key : String?, @from_address : String?, @allowlist : Array(String))
+  end
+
+  pub def self.from_env : Settings
+    base = setting("BASE_URL") || raise "missing required setting BASE_URL"
+    env = setting("IYI_WEB_ENV") || raise "missing required setting IYI_WEB_ENV"
+    raise "IYI_WEB_ENV must be production, not #{env}" unless env == "production"
+    Settings.new(base.chomp("/"), setting("DATABASE_URL"), setting("RESEND_API_KEY"), setting("FROM_ADDRESS"), parse_allowlist(setting("RECIPIENT_ALLOWLIST")))
+  end
+end
+
+# The value of an environment variable, trimmed; nil when unset or blank.
+pub def setting(name : String) : String?
+  value = ENV[name]?
+  return nil if value.nil?
+  trimmed = value.strip
+  return nil if trimmed.empty?
+  trimmed
+end
+
+# A comma list of addresses, lowercased. Nil or blank is an empty list.
+pub def parse_allowlist(raw : String?) : Array(String)
+  addresses = [] of String
+  return addresses if raw.nil?
+  raw.split(",").each do |item|
+    address = item.strip.downcase
+    addresses << address unless address.empty?
+  end
+  addresses
+end

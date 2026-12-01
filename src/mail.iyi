@@ -1,0 +1,50 @@
+module src/mail
+
+import std/http::{HTTP, Response}
+import std/json::{JSON}
+
+# One message to one address. The idempotency key is derived from the attempt
+# row the message serves, so a retried send is one message at Resend.
+pub class Message
+  getter to : String
+  getter subject : String
+  getter html : String
+  getter text : String
+  getter idempotency_key : String
+
+  def initialize(@to : String, @subject : String, @html : String, @text : String, @idempotency_key : String)
+  end
+end
+
+# A send that did not reach Resend or that Resend refused. The message names
+# the HTTP status or the transport failure, never the address or the body.
+pub class MailError
+  getter message : String
+
+  def initialize(@message : String)
+  end
+end
+
+# Everything that sends mail goes through this. Tests use MemoryMailer, and no
+# test or CI job calls Resend.
+pub abstract class Mailer
+  abstract def deliver(message : Message) : String | MailError
+end
+
+# Resend's HTTPS API, through std/http. The key never leaves the Authorization
+# header and is never logged.
+pub class ResendMailer < Mailer
+  def initialize(@api_key : String, @from : String, @origin : String = "https://api.resend.com")
+  end
+
+  def deliver(message : Message) : String | MailError
+    body = JSON.to_json({"from" => @from, "to" => message.to, "subject" => message.subject, "html" => message.html, "text" => message.text})
+    headers = {"Authorization" => "Bearer #{@api_key}", "Content-Type" => "application/json", "Idempotency-Key" => message.idempotency_key}
+    response = HTTP.post("#{@origin}/emails", body, headers)
+    return MailError.new("Resend request did not complete") unless response.is_a?(Response)
+    return MailError.new("Resend answered #{response.status}") unless response.status >= 200 && response.status < 300
+    id = JSON.parse(response.body)["id"]?
+    return MailError.new("Resend answered without an id") if id.nil?
+    id.as_s
+  end
+end

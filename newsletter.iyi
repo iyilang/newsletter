@@ -3,6 +3,7 @@ module newsletter
 import web/iyi_web/config::{config}
 import web/iyi_web/dsl::*
 import src/site::{site_routes}
+import src/boot::{boot}
 
 config.compress = true
 
@@ -11,5 +12,5 @@ static_headers do |env, path, info|
   env.response.headers["Cache-Control"] = versioned ? "public, max-age=31536000, immutable" : "public, max-age=86400"
 end
 
-mount site_routes
+mount site_routes(boot)
 run

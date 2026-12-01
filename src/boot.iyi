@@ -1,0 +1,35 @@
+module src/boot
+
+import std/log::{Log}
+import db/db/core::{Database}
+import miyrate/miyrate/errors::{MiyrateError}
+import db/db/errors::{DBError}
+import src/settings::{Settings}
+import src/storage::{open_database}
+import src/mail::{ResendMailer}
+import src/subscribers::{Subscriptions}
+
+LOG = Log.for("newsletter")
+
+# The subscribing service the process runs, or nil for the public pages only.
+# Subscribing opens only when DATABASE_URL and RESEND_API_KEY are both set. Once
+# it is open, FROM_ADDRESS and RECIPIENT_ALLOWLIST are required, and the
+# database is migrated before the first request.
+pub def boot : Subscriptions?
+  settings = Settings.from_env
+  url = settings.database_url
+  if url.nil?
+    LOG.info { "DATABASE_URL is not set: serving the public pages only; subscribing is closed" }
+    return nil
+  end
+  key = settings.resend_key
+  if key.nil?
+    LOG.info { "RESEND_API_KEY is not set: subscribing is closed" }
+    return nil
+  end
+  from = settings.from_address || raise "missing required setting FROM_ADDRESS"
+  raise "missing required setting RECIPIENT_ALLOWLIST" if settings.allowlist.empty?
+  database = open_database(url)
+  raise "could not open or migrate DATABASE_URL" if database.is_a?(MiyrateError) || database.is_a?(DBError)
+  Subscriptions.new(database, ResendMailer.new(key, from), settings.base_url, from, settings.allowlist)
+end

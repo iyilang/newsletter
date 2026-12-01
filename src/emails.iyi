@@ -1,0 +1,28 @@
+module src/emails
+
+import web/iyi_web/templates::{render}
+import src/mail::{Message}
+
+SUBJECT_CONFIRM = "Confirm your address for the iyi newsletter"
+SUBJECT_NOTE    = "You are already subscribed to the iyi newsletter"
+
+# The HTML of the confirmation email. The address and the link are escaped by
+# the template, so an address with markup in it prints as text.
+pub def confirm_html(address : String, link : String) : String
+  render "views/email_confirm.eiy"
+end
+
+# The HTML of the note sent to an address that is already confirmed.
+pub def note_html(address : String) : String
+  render "views/email_note.eiy"
+end
+
+pub def confirmation_message(address : String, link : String, idempotency_key : String) : Message
+  text = "the iyi newsletter\n\nConfirm your address\n\nSomeone asked for the iyi newsletter to be sent to #{address}. If that was you, confirm it by opening this link:\n\n#{link}\n\nIf it wasn't you, you can ignore this email. Without a visit to that link, nothing else is sent to this address.\n"
+  Message.new(address, SUBJECT_CONFIRM, confirm_html(address, link), text, idempotency_key)
+end
+
+pub def note_message(address : String, idempotency_key : String) : Message
+  text = "the iyi newsletter\n\nYou are already subscribed\n\nSomeone asked for the iyi newsletter to be sent to #{address}. That address is already on the list, so nothing has changed. If that was not you, you can ignore this email.\n"
+  Message.new(address, SUBJECT_NOTE, note_html(address), text, idempotency_key)
+end

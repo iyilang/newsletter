@@ -1,0 +1,9 @@
+<section class="band">
+  <div class="wrap">
+    <h1 tabindex="-1">Confirm your address</h1>
+    <p>Press the button to confirm this address for the iyi newsletter. Opening the link alone does nothing.</p>
+    <form action="/confirm/<%= token %>" method="post">
+      <button class="btn" type="submit">Confirm this address</button>
+    </form>
+  </div>
+</section>

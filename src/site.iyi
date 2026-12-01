@@ -2,6 +2,8 @@ module src/site
 
 import web/iyi_web/router::{Router}
 import web/iyi_web/templates::{render}
+import db/db/errors::{DBError}
+import src/subscribers::{Subscriptions, Outcome}
 
 def home_page(message : String = "") : String
   title = "the iyi newsletter"
@@ -21,7 +23,48 @@ def not_found_page : String
   render "views/not_found.eiy", "views/layout.eiy"
 end
 
-pub def site_routes : Router
+# The same page for every address that gets past the checks (D3).
+def inbox_page : String
+  title = "Check your inbox"
+  view = "inbox"
+  render "views/inbox.eiy", "views/layout.eiy"
+end
+
+def confirm_page(token : String) : String
+  title = "Confirm your address"
+  view = "confirm"
+  render "views/confirm.eiy", "views/layout.eiy"
+end
+
+def confirmed_page : String
+  title = "You are subscribed"
+  view = "confirmed"
+  render "views/confirmed.eiy", "views/layout.eiy"
+end
+
+def expired_page : String
+  title = "This link has expired"
+  view = "expired"
+  render "views/expired.eiy", "views/layout.eiy"
+end
+
+def unsubscribe_page(token : String) : String
+  title = "Unsubscribe"
+  view = "unsubscribe"
+  render "views/unsubscribe.eiy", "views/layout.eiy"
+end
+
+def unsubscribed_page : String
+  title = "You are unsubscribed"
+  view = "unsubscribed"
+  render "views/unsubscribed.eiy", "views/layout.eiy"
+end
+
+def retry_minutes(seconds : Int64) : Int64
+  ((seconds + 59).to_f / 60.0).floor.to_i64
+end
+
+pub def site_routes(subs : Subscriptions? = nil) : Router
   router = Router.new
   router.before do |env|
     env.response.headers["Cache-Control"] = "public, max-age=60"
@@ -32,14 +75,96 @@ pub def site_routes : Router
   router.get "/archive" do |env|
     archive_page
   end
-  router.post "/subscribe" do |env|
-    env.response.status_code = 503
+  router.post "/subscribe", workers: 1 do |env|
     env.response.headers["Cache-Control"] = "no-store"
-    home_page("Subscribing is not open yet.")
+    if subs.nil?
+      env.response.status_code = 503
+      home_page("Subscribing is not open yet.")
+    else
+      outcome = subs.subscribe(env.params.body["email"]? || "")
+      if outcome.is_a?(DBError)
+        env.response.status_code = 503
+        home_page("We could not save that. Try again in a few minutes.")
+      elsif outcome.kind == :inbox
+        inbox_page
+      elsif outcome.kind == :refused
+        env.response.status_code = 422
+        home_page("This test site only sends to its test addresses.")
+      elsif outcome.kind == :limited
+        env.response.status_code = 429
+        env.response.headers["Retry-After"] = outcome.wait.to_s
+        home_page("Too many requests for that address. Try again in about #{retry_minutes(outcome.wait)} minutes.")
+      elsif outcome.kind == :invalid
+        env.response.status_code = 422
+        home_page("Enter an email address, such as you@example.com.")
+      else
+        env.response.status_code = 503
+        home_page("We could not send that mail. Try again in a few minutes.")
+      end
+    end
   end
-  router.get "/health" do |env|
+  router.get "/confirm/:token", workers: 1 do |env|
     env.response.headers["Cache-Control"] = "no-store"
-    env.text("ok")
+    if subs.nil?
+      env.response.status_code = 503
+      home_page("Subscribing is not open yet.")
+    else
+      confirm_page(env.params.url["token"])
+    end
+  end
+  router.post "/confirm/:token", workers: 1 do |env|
+    env.response.headers["Cache-Control"] = "no-store"
+    if subs.nil?
+      env.response.status_code = 503
+      home_page("Subscribing is not open yet.")
+    else
+      result = subs.confirm(env.params.url["token"])
+      if result.is_a?(DBError)
+        env.response.status_code = 503
+        home_page("We could not confirm that. Try again in a few minutes.")
+      elsif result
+        confirmed_page
+      else
+        env.response.status_code = 410
+        expired_page
+      end
+    end
+  end
+  router.get "/unsubscribe/:token", workers: 1 do |env|
+    env.response.headers["Cache-Control"] = "no-store"
+    if subs.nil?
+      env.response.status_code = 503
+      home_page("Subscribing is not open yet.")
+    else
+      unsubscribe_page(env.params.url["token"])
+    end
+  end
+  router.post "/unsubscribe/:token", workers: 1 do |env|
+    env.response.headers["Cache-Control"] = "no-store"
+    if subs.nil?
+      env.response.status_code = 503
+      home_page("Subscribing is not open yet.")
+    else
+      result = subs.unsubscribe(env.params.url["token"])
+      if result.is_a?(DBError)
+        env.response.status_code = 503
+        home_page("We could not unsubscribe you. Try again in a few minutes.")
+      elsif result
+        unsubscribed_page
+      else
+        env.response.status_code = 404
+        not_found_page
+      end
+    end
+  end
+  router.get "/health", workers: 1 do |env|
+    env.response.headers["Cache-Control"] = "no-store"
+    if subs.nil? || subs.healthy?
+      env.text("ok")
+    else
+      env.response.status_code = 503
+      env.text("unavailable")
+    end
   end
   router.error 404 do |env|
     not_found_page

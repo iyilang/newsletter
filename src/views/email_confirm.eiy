@@ -1,0 +1,8 @@
+<div class="mail"><div class="mail__inner">
+<p class="mail__mark">the iyi newsletter</p>
+<h1>Confirm your address</h1>
+<p>Someone asked for the iyi newsletter to be sent to <%= address %>. If that was you, confirm it:</p>
+<p><a class="mail__button" href="<%= link %>">Confirm this address</a></p>
+<p>If it wasn't you, you can ignore this email. Without a click on that button, nothing else is sent to this address.</p>
+<p style="font-size:14px;color:#5E5850;margin:0">The button opens:<br><%= link %></p>
+</div></div>

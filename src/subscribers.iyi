@@ -1,0 +1,145 @@
+module src/subscribers
+
+import std/log::{Log}
+import db
+import db/db/core::{Database}
+import db/db/errors::{DBError}
+import src/emails::{confirmation_message, note_message}
+import src/limits::{mail_wait, record_attempt}
+import src/mail::{Mailer, Message, MailError}
+import src/tokens::{new_token, token_hash, log_label}
+
+LOG = Log.for("newsletter")
+
+# What subscribing answers. Kinds:
+#   inbox    the same page for every address that gets this far (D3)
+#   refused  an address outside RECIPIENT_ALLOWLIST; no mail was sent
+#   limited  a rate limit: wait is the seconds until a mail may go
+#   invalid  the text is not an address
+#   failed   the database or Resend did not complete
+pub class Outcome
+  getter kind : Symbol
+  getter wait : Int64
+
+  def initialize(@kind : Symbol, @wait : Int64 = 0_i64)
+  end
+end
+
+# A plain address check: one @, a dotted domain, and no characters that have
+# meaning in markup or in a header.
+pub def valid_address?(address : String) : Bool
+  return false if address.empty? || address.size > 254
+  parts = address.split("@")
+  return false unless parts.size == 2
+  return false if parts[0].empty? || parts[1].empty?
+  return false unless parts[1].includes?(".")
+  return false if parts[1].starts_with?(".") || parts[1].ends_with?(".")
+  clean = true
+  ["<", ">", "\"", "'", " ", ",", ";", "(", ")", "[", "]", "\\", "\t", "\r", "\n"].each do |bad|
+    clean = false if address.includes?(bad)
+  end
+  clean
+end
+
+class SubscriberRow
+  getter id : Int64
+  getter status : String
+
+  def initialize(@id : Int64, @status : String)
+  end
+end
+
+class ConfirmRow
+  getter id : Int64
+  getter valid : Bool
+
+  def initialize(@id : Int64, @valid : Bool)
+  end
+end
+
+pub class Subscriptions
+  def initialize(@db : Database, @mailer : Mailer, @base_url : String, @from : String, @allowlist : Array(String))
+  end
+
+  # True when the database answers SELECT 1.
+  pub def healthy? : Bool
+    result = @db.scalar("select 1")
+    !result.is_a?(DBError)
+  end
+
+  # Starts double opt-in for an address. Every outcome that is not a database
+  # failure is the same inbox page, so the response never reveals whether the
+  # address is on the list.
+  pub def subscribe(raw : String) : Outcome | DBError
+    address = raw.strip
+    return Outcome.new(:invalid) unless valid_address?(address)
+    key = address.downcase
+    return Outcome.new(:refused) unless allowed?(key)
+    row = @db.query_one?("select id, status from subscribers where email_key = $1", key) do |rs|
+      SubscriberRow.new(rs.read(Int64)!, rs.read(String)!)
+    end!
+    wait = mail_wait(@db, key)!
+    return Outcome.new(:limited, wait) unless wait.nil?
+    if row.nil?
+      id = insert_pending(address, key)!
+      send_confirmation(id, address, key)
+    elsif row.status == "confirmed"
+      send_note(address, key)
+    else
+      send_confirmation(row.id, address, key)
+    end
+  end
+
+  # Confirms the address behind a token: true once, then false. An unknown,
+  # replaced, expired or used token is false, and so is a token whose address
+  # has since unsubscribed.
+  pub def confirm(token : String) : Bool | DBError
+    found = @db.query_one?("select id, confirm_expires_at > now() from subscribers where confirm_token_hash = $1 and status = 'pending'", token_hash(token)) do |rs|
+      ConfirmRow.new(rs.read(Int64)!, rs.read(Bool)!)
+    end!
+    return false if found.nil?
+    return false unless found.valid
+    done = @db.query_one?("update subscribers set status = 'confirmed', confirmed_at = now(), confirm_token_hash = null, confirm_expires_at = null where id = $1 and confirm_token_hash = $2 returning id", found.id, token_hash(token), as: Int64)!
+    !done.nil?
+  end
+
+  # Unsubscribes the address behind an unsubscribe token. The token is the
+  # credential, so no session or CSRF token is needed.
+  pub def unsubscribe(token : String) : Bool | DBError
+    done = @db.query_one?("update subscribers set status = 'unsubscribed', unsubscribed_at = coalesce(unsubscribed_at, now()) where unsubscribe_token = $1 returning id", token, as: Int64)!
+    !done.nil?
+  end
+
+  private def allowed?(key : String) : Bool
+    return true if @allowlist.empty?
+    @allowlist.includes?(key)
+  end
+
+  private def insert_pending(address : String, key : String) : Int64 | DBError
+    @db.query_one("insert into subscribers (email, email_key, status, unsubscribe_token, created_at) values ($1, $2, 'pending', $3, now()) returning id", address, key, new_token, as: Int64)
+  end
+
+  # Makes this token the only live one for the address, then sends it.
+  private def send_confirmation(id : Int64, address : String, key : String) : Outcome | DBError
+    attempt = record_attempt(@db, key)!
+    token = new_token
+    @db.exec("update subscribers set status = 'pending', confirm_token_hash = $1, confirm_expires_at = now() + interval '48 hours', confirm_sent_at = now() where id = $2", token_hash(token), id)!
+    message = confirmation_message(address, "#{@base_url}/confirm/#{token}", "confirm-#{attempt}")
+    deliver(message, key, attempt)
+  end
+
+  private def send_note(address : String, key : String) : Outcome | DBError
+    attempt = record_attempt(@db, key)!
+    deliver(note_message(address, "note-#{attempt}"), key, attempt)
+  end
+
+  private def deliver(message : Message, key : String, attempt : Int64) : Outcome
+    result = @mailer.deliver(message)
+    if result.is_a?(MailError)
+      LOG.info { "mail attempt #{attempt} for #{log_label(key)} failed: #{result.message}" }
+      return Outcome.new(:failed)
+    end
+    LOG.info { "mail attempt #{attempt} for #{log_label(key)} sent as #{result}" }
+    Outcome.new(:inbox)
+  end
+end

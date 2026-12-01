@@ -1,0 +1,15 @@
+module src/storage
+
+import db
+import pg
+import miyrate
+import db/db/core::{Database}
+import db/db/errors::{DBError}
+import miyrate/miyrate/errors::{MiyrateError}
+
+pub def open_database(url : String) : Database | MiyrateError | DBError
+  database = Db.open(url)!
+  Miyrate.connection_url = url
+  Miyrate.up(database)!
+  database
+end

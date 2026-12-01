@@ -1,0 +1,7 @@
+<section class="band">
+  <div class="wrap">
+    <h1 tabindex="-1">Check your inbox</h1>
+    <p>If the address can receive mail, a message is on its way. Open it and press the button to confirm.</p>
+    <p class="hint">Nothing else arrives until you confirm. If nothing comes within a few minutes, look in your spam folder, then try again later.</p>
+  </div>
+</section>

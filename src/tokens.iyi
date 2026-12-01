@@ -1,0 +1,21 @@
+module src/tokens
+
+import std/random::{Random}
+import std/digest::{SHA256}
+
+# A confirmation or unsubscribe token: 32 bytes from the operating system,
+# base64url, unpadded.
+pub def new_token : String
+  Random::Secure.urlsafe_base64(32, false)
+end
+
+# What the database keeps of a confirmation token. The token itself is only
+# ever in the email that carries it.
+pub def token_hash(token : String) : String
+  SHA256.hexdigest(token)
+end
+
+# A short, non-reversible label for an address in logs. Never the address.
+pub def log_label(email_key : String) : String
+  SHA256.hexdigest(email_key)[0, 12]
+end

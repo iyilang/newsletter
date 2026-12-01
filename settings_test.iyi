@@ -1,0 +1,15 @@
+module settings_test
+
+import src/settings::{parse_allowlist}
+import pg/pg/pq/conninfo::{ConnInfo}
+
+# The Cloud SQL unix socket form. The instance name is set by infra, so the
+# test fixes only the shape: the host is the socket directory.
+socket = ConnInfo.from_conninfo_string("postgres://newsletter:secret@/newsletter?host=/cloudsql/iyi-lang:us-central1:INSTANCE&max_pool_size=2").or_panic
+assert socket.host == "/cloudsql/iyi-lang:us-central1:INSTANCE"
+assert socket.unix_socket?
+
+assert parse_allowlist(nil).empty?
+assert parse_allowlist(" ").empty?
+assert parse_allowlist("Owner@Example.test, ,second@example.test").size == 2
+assert parse_allowlist("Owner@Example.test")[0] == "owner@example.test"
