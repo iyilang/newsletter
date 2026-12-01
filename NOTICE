@@ -1,0 +1,72 @@
+the iyi newsletter
+Copyright 2026 the iyi newsletter contributors
+
+This repository is licensed under the Apache License, Version 2.0 (see LICENSE),
+except for the fonts listed below, which keep their own licence.
+
+
+Fonts
+=====
+
+docs/plans/newsletter/fonts/ holds the font files the design uses, and
+docs/plans/newsletter/mockup.html embeds the same files as data URIs. They are
+unmodified copies of the woff2 files published in the @fontsource 5.3.0 npm
+packages (@fontsource/league-gothic, @fontsource-variable/literata and
+@fontsource/courier-prime). Each family is licensed under the SIL Open Font
+License, Version 1.1, and its licence text ships beside the files:
+
+  League Gothic
+    Copyright 2020 The League Gothic Project Authors
+    (https://github.com/theleagueof/league-gothic)
+    SIL Open Font License 1.1: docs/plans/newsletter/fonts/OFL-league-gothic.txt
+    Files: league-gothic-latin-400-normal.woff2,
+           league-gothic-latin-ext-400-normal.woff2
+
+  Literata
+    Copyright 2017 The Literata Project Authors
+    (https://github.com/googlefonts/literata)
+    SIL Open Font License 1.1: docs/plans/newsletter/fonts/OFL-literata.txt
+    Files: literata-latin-wght-normal.woff2,
+           literata-latin-ext-wght-normal.woff2,
+           literata-latin-wght-italic.woff2,
+           literata-latin-ext-wght-italic.woff2
+
+  Courier Prime
+    Copyright 2015 The Courier Prime Project Authors
+    (https://github.com/quoteunquoteapps/CourierPrime)
+    SIL Open Font License 1.1: docs/plans/newsletter/fonts/OFL-courier-prime.txt
+    Files: courier-prime-latin-400-normal.woff2,
+           courier-prime-latin-ext-400-normal.woff2,
+           courier-prime-latin-700-normal.woff2,
+           courier-prime-latin-ext-700-normal.woff2
+
+
+Photographs
+===========
+
+The six images in docs/plans/newsletter/images/ are machine-generated. They
+were made for this project with OpenAI's gpt-image-2 image model, through a
+ChatGPT account, from text prompts alone: no photograph, logo or likeness of a
+real person was given to the model. They were then re-encoded to WebP with no
+other change. docs/plans/newsletter/images/PROMPTS.md records the prompt for
+each.
+
+  landing-envelopes.webp
+  inbox-letterbox.webp
+  confirmed-seal.webp
+  issue-1-pigeonholes.webp
+  issue-2-windows.webp
+  issue-3-nine.webp
+
+OpenAI's terms govern them: the Terms of Use
+(https://openai.com/policies/row-terms-of-use/) for an individual account, or
+the OpenAI Services Agreement
+(https://openai.com/policies/services-agreement/) for a business account. Both
+say that the user owns the output and that OpenAI assigns to the user all its
+right, title and interest, if any, in it. Both also say that similar output may
+be generated for other users, and that assignment does not extend to theirs.
+The Terms of Use forbid presenting output as made by a person, which is why
+this notice says they were generated.
+
+To the extent this project holds rights in these images, they are licensed
+under the Apache License, Version 2.0, with the rest of the repository.

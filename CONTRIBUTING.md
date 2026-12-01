@@ -25,7 +25,24 @@ These hold for everything here: pages, emails, issues and documents.
 - **No em dashes or en dashes.** Use a comma, a colon, parentheses or a full stop.
 - **No emoji as icons.**
 - **Photographs are generated, and the prompt is kept.** No text, logos or real people in an
-  image. Record the prompt beside the image, and add the generator and its terms to `NOTICE`.
+  image. Add the prompt to `docs/plans/newsletter/images/PROMPTS.md`, and the generator and
+  its terms to `NOTICE`.
+
+## Checks
+
+You need Node 18 or later and a browser.
+
+```sh
+node docs/plans/newsletter/tools/check.mjs
+```
+
+checks the mock without a browser: no external URL, no hostname, every font embedded, every
+image present, and no em dash or en dash. CI runs the same check on every pull request. If
+you change a font, rebuild the embedded copy with
+`node docs/plans/newsletter/tools/inline-fonts.mjs`.
+
+Then open `docs/plans/newsletter/mockup.html` and click through the screens you touched.
+[`docs/plans/newsletter/README.md`](docs/plans/newsletter/README.md) lists every screen.
 
 ## Pull requests
 
