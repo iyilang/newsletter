@@ -33,12 +33,12 @@ pub def setting(name : String) : String?
   trimmed
 end
 
-# A comma list of addresses, lowercased. Nil or blank is an empty list.
+# A comma list retaining the configured spelling for mail delivery.
 pub def parse_allowlist(raw : String?) : Array(String)
   addresses = [] of String
   return addresses if raw.nil?
   raw.split(",").each do |item|
-    address = item.strip.downcase
+    address = item.strip
     addresses << address unless address.empty?
   end
   addresses

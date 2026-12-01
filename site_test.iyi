@@ -3,6 +3,20 @@ module site_test
 import web/iyi_web/router::{RouteHandler}
 import web/iyi_web/harness::*
 import src/site::{site_routes}
+import src/request_log::{SafeLogger}
+import std/time::{Time, Span}
+
+class CapturingLogger < SafeLogger
+  getter lines : Array(String)
+
+  def initialize
+    @lines = [] of String
+  end
+
+  def write(message : String) : Nil
+    @lines << message
+  end
+end
 
 app = RouteHandler.new(site_routes)
 home = dispatch(app, "GET", "/").response
@@ -18,6 +32,19 @@ assert closed.body.includes?("Subscribing is not open yet.")
 assert closed.body.includes?("action=\"/subscribe\"")
 health = dispatch(app, "GET", "/health").response
 assert health.status_code == 200 && health.body == "ok"
+ready = dispatch(app, "GET", "/ready").response
+assert ready.status_code == 503 && ready.body == "unavailable"
+logger = CapturingLogger.new
+secret = "test-token-must-not-appear"
+ctx = dispatch(app, "GET", "/confirm/#{secret}")
+logger.request(ctx, Time.monotonic - Time.monotonic)
+assert logger.lines[0].includes?("/confirm/:token")
+assert !logger.lines[0].includes?(secret)
+assert ctx.response.headers["Referrer-Policy"]? == "no-referrer"
+assert ctx.response.headers["Cache-Control"]? == "no-store"
+ctx = dispatch(app, "GET", "/unknown/#{secret}")
+logger.request(ctx, Time.monotonic - Time.monotonic)
+assert !logger.lines[1].includes?(secret)
 missing = dispatch(app, "GET", "/not-here").response
 assert missing.status_code == 404
 issue = dispatch(app, "GET", "/issues/1").response

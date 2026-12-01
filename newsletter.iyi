@@ -4,8 +4,10 @@ import web/iyi_web/config::{config}
 import web/iyi_web/dsl::*
 import src/site::{site_routes}
 import src/boot::{boot}
+import src/request_log::{SafeLogger}
 
 config.compress = true
+config.logger = SafeLogger.new
 
 static_headers do |env, path, info|
   versioned = env.request.query_string.starts_with?("v=")

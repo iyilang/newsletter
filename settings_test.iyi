@@ -12,4 +12,4 @@ assert socket.unix_socket?
 assert parse_allowlist(nil).empty?
 assert parse_allowlist(" ").empty?
 assert parse_allowlist("Owner@Example.test, ,second@example.test").size == 2
-assert parse_allowlist("Owner@Example.test")[0] == "owner@example.test"
+assert parse_allowlist("Owner@Example.test")[0] == "Owner@Example.test"

@@ -1,6 +1,6 @@
 module src/limits
 
-import db/db/core::{Database}
+import db/db/core::{Connection}
 import db/db/errors::{DBError}
 
 # How many mails were sent in a window, and how long until the window has
@@ -19,7 +19,7 @@ end
 #   - three mails per address per 24 hours;
 #   - fifty mails for the whole service per hour.
 # Answers the seconds to wait when a limit is reached, nil when a mail may go.
-pub def mail_wait(db : Database, key : String) : Int64? | DBError
+pub def mail_wait(db : Connection, key : String) : Int64? | DBError
   minute = address_window(db, "select count(*)::bigint, coalesce(ceil(extract(epoch from (max(at) + interval '60 seconds' - now())))::bigint, 0) from attempts where kind = 'mail' and key = $1 and at > now() - interval '60 seconds'", key)!
   return minute.wait if minute.count >= 1
   day = address_window(db, "select count(*)::bigint, coalesce(ceil(extract(epoch from (min(at) + interval '24 hours' - now())))::bigint, 0) from attempts where kind = 'mail' and key = $1 and at > now() - interval '24 hours'", key)!
@@ -30,17 +30,17 @@ pub def mail_wait(db : Database, key : String) : Int64? | DBError
 end
 
 # Records one mail the service is about to send, and answers its attempt id.
-pub def record_attempt(db : Database, key : String) : Int64 | DBError
+pub def record_attempt(db : Connection, key : String) : Int64 | DBError
   db.query_one("insert into attempts (kind, key) values ('mail', $1) returning id", key, as: Int64)
 end
 
-def address_window(db : Database, sql : String, key : String) : Window | DBError
+def address_window(db : Connection, sql : String, key : String) : Window | DBError
   db.query_one(sql, key) do |rs|
     Window.new(rs.read(Int64)!, rs.read(Int64)!)
   end
 end
 
-def service_window(db : Database) : Window | DBError
+def service_window(db : Connection) : Window | DBError
   db.query_one("select count(*)::bigint, coalesce(ceil(extract(epoch from (min(at) + interval '1 hour' - now())))::bigint, 0) from attempts where kind = 'mail' and at > now() - interval '1 hour'") do |rs|
     Window.new(rs.read(Int64)!, rs.read(Int64)!)
   end

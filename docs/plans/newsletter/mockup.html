@@ -1074,7 +1074,7 @@ Each one names the rule and the line to write.
     let headers, html, text, heading;
     if (kind === "confirm") {
       heading = "The confirmation email";
-      const link = `${BASE_URL}/confirm?token={token}`;
+      const link = `${BASE_URL}/confirm/{token}`;
       headers = [["From", `the iyi newsletter &lt;${cfg(FROM_ADDRESS)}&gt;`], ["To", to], ["Subject", "Confirm your address for the iyi newsletter"]];
       html = `<div class="mail"><div class="mail__inner">
         <p class="mail__mark">the iyi newsletter</p>
@@ -1082,7 +1082,7 @@ Each one names the rule and the line to write.
         <p>Someone asked for the iyi newsletter to be sent to ${to}. If that was you, confirm it:</p>
         <p><a class="mail__button" href="#/confirmed" title="${esc(link)}">Confirm this address</a></p>
         <p>If it wasn't you, you can ignore this email. Without a click on that button, nothing else is sent to this address.</p>
-        <p style="font-size:14px;color:#5E5850;margin:0">The button opens:<br>${cfg(BASE_URL)}/confirm?token=${cfg("{token}")}</p>
+        <p style="font-size:14px;color:#5E5850;margin:0">The button opens:<br>${cfg(BASE_URL)}/confirm/${cfg("{token}")}</p>
       </div></div>`;
       text = `the iyi newsletter\n\nConfirm your address\n\nSomeone asked for the iyi newsletter to be sent to ${toText}. If that was you, confirm it by opening this link:\n\n${link}\n\nIf it wasn't you, you can ignore this email. Without a visit to that link, nothing else is sent to this address.\n`;
     } else {

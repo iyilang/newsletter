@@ -67,12 +67,15 @@ end
 pub def site_routes(subs : Subscriptions? = nil) : Router
   router = Router.new
   router.before do |env|
-    env.response.headers["Cache-Control"] = "public, max-age=60"
+    env.response.headers["Cache-Control"] = "no-store"
+    env.response.headers["Referrer-Policy"] = "no-referrer"
   end
   router.get "/" do |env|
+    env.response.headers["Cache-Control"] = "public, max-age=60"
     home_page
   end
   router.get "/archive" do |env|
+    env.response.headers["Cache-Control"] = "public, max-age=60"
     archive_page
   end
   router.post "/subscribe", workers: 1 do |env|
@@ -109,7 +112,17 @@ pub def site_routes(subs : Subscriptions? = nil) : Router
       env.response.status_code = 503
       home_page("Subscribing is not open yet.")
     else
-      confirm_page(env.params.url["token"])
+      token = env.params.url["token"]
+      valid = subs.confirm_valid?(token)
+      if valid.is_a?(DBError)
+        env.response.status_code = 503
+        home_page("We could not check that link. Try again in a few minutes.")
+      elsif valid
+        confirm_page(token)
+      else
+        env.response.status_code = 410
+        expired_page
+      end
     end
   end
   router.post "/confirm/:token", workers: 1 do |env|
@@ -157,9 +170,11 @@ pub def site_routes(subs : Subscriptions? = nil) : Router
       end
     end
   end
-  router.get "/health", workers: 1 do |env|
-    env.response.headers["Cache-Control"] = "no-store"
-    if subs.nil? || subs.healthy?
+  router.get "/health" do |env|
+    env.text("ok")
+  end
+  router.get "/ready", workers: 1 do |env|
+    if subs && subs.healthy?
       env.text("ok")
     else
       env.response.status_code = 503

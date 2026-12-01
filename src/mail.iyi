@@ -20,8 +20,9 @@ end
 # the HTTP status or the transport failure, never the address or the body.
 pub class MailError
   getter message : String
+  getter ambiguous : Bool
 
-  def initialize(@message : String)
+  def initialize(@message : String, @ambiguous : Bool = false)
   end
 end
 
@@ -38,13 +39,43 @@ pub class ResendMailer < Mailer
   end
 
   def deliver(message : Message) : String | MailError
+    results = Channel(String | MailError).new(1)
+    answer = MailError.new("Resend deadline exceeded", true).as(String | MailError)
+    group do |g|
+      g.spawn do
+        results.send(request(message))
+        nil
+      end
+      select
+      when value = results.receive
+        answer = value if value.is_a?(String) || value.is_a?(MailError)
+      when timeout(5000)
+        g.cancel_children
+      end
+    end
+    answer
+  end
+
+  private def request(message : Message) : String | MailError
     body = JSON.to_json({"from" => @from, "to" => message.to, "subject" => message.subject, "html" => message.html, "text" => message.text})
     headers = {"Authorization" => "Bearer #{@api_key}", "Content-Type" => "application/json", "Idempotency-Key" => message.idempotency_key}
-    response = HTTP.post("#{@origin}/emails", body, headers)
-    return MailError.new("Resend request did not complete") unless response.is_a?(Response)
-    return MailError.new("Resend answered #{response.status}") unless response.status >= 200 && response.status < 300
-    id = JSON.parse(response.body)["id"]?
-    return MailError.new("Resend answered without an id") if id.nil?
-    id.as_s
+    result = HTTP.open("POST", "#{@origin}/emails", headers, body, redirects: 0, decompress: false, timeout_ms: 3000) do |response|
+      if response.status < 200 || response.status >= 300
+        MailError.new("Resend answered #{response.status}")
+      else
+        text = response.body_io.read_all(4096_i64)
+        if text.is_a?(String)
+          parsed = JSON.parse?(text)
+          object = parsed ? parsed.as_h? : nil
+          id = object ? object["id"]? : nil
+          value = id ? id.as_s? : nil
+          value && !value.empty? && value.bytesize <= 128 ? value : MailError.new("Resend answered without a valid id", true)
+        else
+          MailError.new("Resend response could not be read", true)
+        end
+      end
+    end
+    return result if result.is_a?(String) || result.is_a?(MailError)
+    MailError.new("Resend request did not complete", true)
   end
 end
