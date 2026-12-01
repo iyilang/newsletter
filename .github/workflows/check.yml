@@ -61,7 +61,7 @@ jobs:
         run: |
           docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css && test -s /app/db/migrations/20261130000000_create_newsletter.sql'
           docker run --rm --entrypoint sh newsletter:ci -c 'ldd /usr/local/bin/newsletter | tee /dev/stderr | grep -q libsqlite3 && exit 1 || exit 0'
-          docker run -d --name newsletter -p 127.0.0.1:18080:8080 -e PORT=8080 newsletter:ci
+          docker run -d --name newsletter -p 127.0.0.1:18080:8080 -e PORT=8080 -e BASE_URL=http://127.0.0.1:18080 -e IYI_WEB_ENV=production newsletter:ci
           trap 'docker rm -f newsletter' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/health && break; sleep 1; done
           test "$(curl -fsS http://127.0.0.1:18080/health)" = ok
