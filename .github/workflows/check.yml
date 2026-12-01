@@ -18,3 +18,33 @@ jobs:
           persist-credentials: false
       - name: Static checks on the mock
         run: node docs/plans/newsletter/tools/check.mjs
+  app:
+    runs-on: ubuntu-24.04
+    env:
+      IYI_VERSION: 0.22.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install iyi
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/iyilang/iyi/v${IYI_VERSION}/install.sh | IYI_PREFIX="$HOME/.iyi" sh
+          echo "$HOME/.iyi/bin" >> "$GITHUB_PATH"
+      - run: iyi fmt --check
+      - run: iyi vet newsletter.iyi
+      - run: iyi test
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t newsletter:ci .
+      - name: Check runtime and routes
+        run: |
+          docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css'
+          docker run -d --name newsletter -p 127.0.0.1:18080:8080 -e PORT=8080 newsletter:ci
+          trap 'docker rm -f newsletter' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/health && break; sleep 1; done
+          test "$(curl -fsS http://127.0.0.1:18080/health)" = ok
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'No issues have been sent yet.'

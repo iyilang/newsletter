@@ -1,0 +1,48 @@
+module src/site
+
+import web/iyi_web/router::{Router}
+import web/iyi_web/templates::{render}
+
+def home_page(message : String = "") : String
+  title = "the iyi newsletter"
+  view = "home"
+  render "views/home.eiy", "views/layout.eiy"
+end
+
+def archive_page : String
+  title = "Archive"
+  view = "archive"
+  render "views/archive.eiy", "views/layout.eiy"
+end
+
+def not_found_page : String
+  title = "Page not found"
+  view = "not-found"
+  render "views/not_found.eiy", "views/layout.eiy"
+end
+
+pub def site_routes : Router
+  router = Router.new
+  router.before do |env|
+    env.response.headers["Cache-Control"] = "public, max-age=60"
+  end
+  router.get "/" do |env|
+    home_page
+  end
+  router.get "/archive" do |env|
+    archive_page
+  end
+  router.post "/subscribe" do |env|
+    env.response.status_code = 503
+    env.response.headers["Cache-Control"] = "no-store"
+    home_page("Subscribing is not open yet.")
+  end
+  router.get "/health" do |env|
+    env.response.headers["Cache-Control"] = "no-store"
+    env.text("ok")
+  end
+  router.error 404 do |env|
+    not_found_page
+  end
+  router
+end

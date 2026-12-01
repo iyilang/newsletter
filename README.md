@@ -6,7 +6,8 @@ click. A small admin is where an issue is written and sent.
 
 ## Status
 
-Nothing is built yet. The design comes first, and the service follows it.
+The public landing page and empty archive are built. Subscription is not open yet;
+the service does not send email or store subscriber addresses.
 
 The design is a clickable mock of every page and email in
 [`docs/plans/newsletter/`](docs/plans/newsletter/). Open
