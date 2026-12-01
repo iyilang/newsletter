@@ -24,6 +24,11 @@
       <div class="empty"><p>No issues have been sent yet.</p><p>The first one goes to every address confirmed by then.</p></div>
     </div>
   </section>
+  <div class="wrap">
+    <figure class="delivery-plate">
+      <img src="/images/inbox-letterbox.webp" width="1536" height="1024" loading="lazy" alt="A kraft envelope pushed halfway through a brass letterbox in a grey door.">
+    </figure>
+  </div>
   <section class="band">
     <div class="wrap">
       <h2>How subscribing works</h2>

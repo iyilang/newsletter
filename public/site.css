@@ -317,3 +317,7 @@ dialog p { margin: 0 0 14px; font-size: 19px; }
   .mailhead dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .mailhead dd { margin-bottom: 8px; }
 }
+
+/* A letter on its way, between the archive and the subscription explanation. */
+.delivery-plate { margin: 80px 0 0; }
+.delivery-plate img { width: 100%; max-height: 440px; object-fit: cover; object-position: center; }
