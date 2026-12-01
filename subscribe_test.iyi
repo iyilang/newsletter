@@ -1,0 +1,409 @@
+module subscribe_test
+
+import web/iyi_web/router::{RouteHandler}
+import web/iyi_web/harness::*
+import std/env::{ENV}
+import db/db/core::{Database}
+import pg/pg/pq/conninfo::{ConnInfo}
+import src/storage::{open_database}
+import src/mail::{Mailer, Message, MailError}
+import src/emails::{confirm_html, note_html}
+import src/subscribers::{Subscriptions}
+import src/site::{site_routes}
+
+BASE = "https://iyi-newsletter.example.test"
+
+# The mailer the tests use. The app has no in-memory mailer: vet forbids code
+# that nothing in the app reaches, so the fake lives with the tests.
+class MemoryMailer < Mailer
+  getter sent : Array(Message)
+  property failure : String = ""
+
+  def initialize
+    @sent = [] of Message
+  end
+
+  def deliver(message : Message) : String | MailError
+    return MailError.new("rejected") if @failure == "reject"
+    @sent << message
+    return MailError.new("timeout", true) if @failure == "timeout"
+    "memory-#{@sent.size}"
+  end
+end
+
+class Rig
+  getter app : RouteHandler
+  getter mailer : MemoryMailer
+  getter db : Database
+
+  def initialize(@app : RouteHandler, @mailer : MemoryMailer, @db : Database)
+  end
+end
+
+# A migrated database, emptied, with the subscription service on top of it.
+def rig(url : String, allowlist : Array(String)) : Rig
+  parsed = ConnInfo.from_conninfo_string(url).or_panic
+  raise "NEWSLETTER_TEST_DATABASE_URL must name a database ending in _test" unless parsed.database.ends_with?("_test")
+  database = open_database(url).or_panic
+  database.exec("truncate subscribers, attempts restart identity").or_panic
+  mailer = MemoryMailer.new
+  subs = Subscriptions.new(database, mailer, BASE, "newsletter@example.test", allowlist)
+  Rig.new(RouteHandler.new(site_routes(subs)), mailer, database)
+end
+
+def send_form(rig : Rig, path : String, body : String) : Tuple(Int32, String)
+  response = dispatch(rig.app, form_request("POST", path, body)).response
+  {response.status_code, response.body}
+end
+
+def send_get(rig : Rig, path : String) : Tuple(Int32, String)
+  response = dispatch(rig.app, "GET", path).response
+  {response.status_code, response.body}
+end
+
+def subscribe(rig : Rig, address : String) : Tuple(Int32, String)
+  send_form(rig, "/subscribe", "email=" + address)
+end
+
+# The token in the newest confirmation email: the text after /confirm/.
+def newest_token(rig : Rig) : String
+  text = rig.mailer.sent[rig.mailer.sent.size - 1].text
+  text.split("/confirm/")[1].split("\n")[0]
+end
+
+def status_of(rig : Rig, key : String) : String
+  rig.db.query_one("select status from subscribers where email_key = $1", key, as: String).or_panic
+end
+
+# Moves every attempt two minutes back, out of the one-per-minute window only.
+def age_attempts(rig : Rig)
+  rig.db.exec("update attempts set at = at - interval '2 minutes'").or_panic
+end
+
+def race_subscribe(db : Database, same_address : Bool) : Nil
+  gate = Channel(Nil).new
+  group do |g|
+    8.times do |i|
+      g.spawn do
+        gate.receive
+        address = same_address ? "race@example.test" : "race#{i}@example.test"
+        service = Subscriptions.new(db, MemoryMailer.new, BASE, "newsletter@example.test", [] of String)
+        service.subscribe(address)
+        nil
+      end
+    end
+    gate.close
+  end
+end
+
+def prove_reservation_lock(db : Database, last_slot : Bool) : Nil
+  held = db.checkout.or_panic
+  held.exec("begin").or_panic
+  held.exec("select pg_advisory_xact_lock(728300217, 2)").or_panic
+  if last_slot
+    held.exec("insert into attempts (kind, key) values ('mail', 'race@example.test')").or_panic
+  end
+  finished = Channel(Bool).new(1)
+  completed_early = false
+  group do |g|
+    g.spawn do
+      service = Subscriptions.new(db, MemoryMailer.new, BASE, "newsletter@example.test", [] of String)
+      service.subscribe("race@example.test")
+      finished.send(true)
+      nil
+    end
+    select
+    when value = finished.receive
+      completed_early = true
+    when timeout(300)
+      completed_early = false
+    end
+    count = db.query_one("select count(*) from attempts", as: Int64).or_panic
+    held.exec("commit").or_panic
+    finished.receive unless completed_early
+    assert !completed_early
+    assert count == (last_slot ? 2 : 0)
+  end
+  held.release
+end
+
+def prove_migration_lock(db : Database, url : String) : Nil
+  held = db.checkout.or_panic
+  held.exec("select pg_advisory_lock(728300217, 1)").or_panic
+  finished = Channel(Bool).new(1)
+  early = false
+  group do |g|
+    g.spawn do
+      opened = open_database(url).or_panic
+      opened.close
+      finished.send(true)
+      nil
+    end
+    select
+    when value = finished.receive
+      early = true
+    when timeout(300)
+      early = false
+    end
+    held.exec("select pg_advisory_unlock(728300217, 1)").or_panic
+    finished.receive unless early
+    assert !early
+  end
+  held.release
+end
+
+def race_confirm_resend(r : Rig, token : String) : Nil
+  held = r.db.checkout.or_panic
+  held.exec("begin").or_panic
+  held.query_one("select id from subscribers where email_key = $1 for update", "race-state@example.test", as: Int64).or_panic
+  done = Channel(Bool).new(2)
+  db = r.db
+  group do |g|
+    g.spawn do
+      service = Subscriptions.new(db, MemoryMailer.new, BASE, "newsletter@example.test", [] of String)
+      done.send(service.confirm(token).or_panic)
+      nil
+    end
+    sleep 100
+    g.spawn do
+      service = Subscriptions.new(db, MemoryMailer.new, BASE, "newsletter@example.test", [] of String)
+      service.subscribe("race-state@example.test")
+      done.send(true)
+      nil
+    end
+    sleep 100
+    held.exec("commit").or_panic
+    assert done.receive == true
+    assert done.receive == true
+  end
+  held.release
+end
+
+def race_unsubscribe_confirm(r : Rig, token : String, unsub : String) : Nil
+  held = r.db.checkout.or_panic
+  held.exec("begin").or_panic
+  held.query_one("select id from subscribers where email_key = $1 for update", "race-state@example.test", as: Int64).or_panic
+  unsubscribed = Channel(Bool).new(1)
+  confirmed = Channel(Bool).new(1)
+  db = r.db
+  group do |g|
+    g.spawn do
+      service = Subscriptions.new(db, MemoryMailer.new, BASE, "newsletter@example.test", [] of String)
+      unsubscribed.send(service.unsubscribe(unsub).or_panic)
+      nil
+    end
+    sleep 100
+    g.spawn do
+      service = Subscriptions.new(db, MemoryMailer.new, BASE, "newsletter@example.test", [] of String)
+      confirmed.send(service.confirm(token).or_panic)
+      nil
+    end
+    sleep 100
+    held.exec("commit").or_panic
+    assert unsubscribed.receive == true
+    assert confirmed.receive == false
+  end
+  held.release
+end
+
+# Pure checks: every template escapes the address.
+hostile = "a<b\"c@example.test"
+assert !confirm_html(hostile, BASE + "/confirm/t").includes?("a<b\"c")
+assert confirm_html(hostile, BASE + "/confirm/t").includes?("a&lt;b&quot;c@example.test")
+assert !note_html(hostile).includes?("a<b\"c")
+assert note_html(hostile).includes?("a&lt;b&quot;c@example.test")
+
+url = ENV["NEWSLETTER_TEST_DATABASE_URL"]?
+if url.nil?
+  puts "subscribe tests skipped: NEWSLETTER_TEST_DATABASE_URL is not set"
+else
+  # The double opt-in path, with the confirm link only ever opening a form.
+  r = rig(url, [] of String)
+  sub = subscribe(r, "reader@example.test")
+  assert sub[0] == 200 && sub[1].includes?("Check your inbox")
+  assert r.mailer.sent.size == 1
+  assert r.mailer.sent[0].to == "reader@example.test"
+  assert r.mailer.sent[0].subject == "Confirm your address for the iyi newsletter"
+  assert status_of(r, "reader@example.test") == "pending"
+  token = newest_token(r)
+  get_confirm = send_get(r, "/confirm/" + token)
+  assert get_confirm[0] == 200 && get_confirm[1].includes?("action=\"/confirm/" + token)
+  assert status_of(r, "reader@example.test") == "pending"
+  post_confirm = send_form(r, "/confirm/" + token, "")
+  assert post_confirm[0] == 200 && post_confirm[1].includes?("You are subscribed")
+  assert status_of(r, "reader@example.test") == "confirmed"
+  again = send_form(r, "/confirm/" + token, "")
+  assert again[0] == 410
+
+  # An expired token lands on the expired page.
+  r = rig(url, [] of String)
+  subscribe(r, "late@example.test")
+  r.db.exec("update subscribers set confirm_expires_at = now() - interval '1 second'").or_panic
+  expired = send_form(r, "/confirm/" + newest_token(r), "")
+  assert expired[0] == 410 && expired[1].includes?("This link has expired")
+  assert status_of(r, "late@example.test") == "pending"
+
+  # An accepted resend preserves its predecessor; either can confirm once.
+  r = rig(url, [] of String)
+  subscribe(r, "twice@example.test")
+  first = newest_token(r)
+  age_attempts(r)
+  subscribe(r, "twice@example.test")
+  second = newest_token(r)
+  assert first != second
+  assert send_form(r, "/confirm/" + first, "")[0] == 200
+  assert send_form(r, "/confirm/" + second, "")[0] == 410
+  assert status_of(r, "twice@example.test") == "confirmed"
+
+  # A rejection cannot revoke a previous usable confirmation.
+  r = rig(url, [] of String)
+  subscribe(r, "reject@example.test")
+  first = newest_token(r)
+  age_attempts(r)
+  r.mailer.failure = "reject"
+  assert subscribe(r, "reject@example.test")[0] == 503
+  assert send_form(r, "/confirm/" + first, "")[0] == 200
+
+  # An ambiguous failure may have delivered the new message.
+  r = rig(url, [] of String)
+  subscribe(r, "timeout@example.test")
+  first = newest_token(r)
+  age_attempts(r)
+  r.mailer.failure = "timeout"
+  assert subscribe(r, "timeout@example.test")[0] == 200
+  second = newest_token(r)
+  assert send_form(r, "/confirm/" + second, "")[0] == 200
+  assert send_form(r, "/confirm/" + first, "")[0] == 410
+
+  # Third mint discards the oldest hash and keeps the two newest.
+  r = rig(url, [] of String)
+  subscribe(r, "third@example.test")
+  first = newest_token(r)
+  age_attempts(r)
+  subscribe(r, "third@example.test")
+  second = newest_token(r)
+  age_attempts(r)
+  subscribe(r, "third@example.test")
+  third = newest_token(r)
+  assert send_form(r, "/confirm/" + first, "")[0] == 410
+  assert send_form(r, "/confirm/" + second, "")[0] == 200
+  assert send_form(r, "/confirm/" + third, "")[0] == 410
+
+  # One mail per address per 60 seconds.
+  r = rig(url, [] of String)
+  subscribe(r, "minute@example.test")
+  limited = subscribe(r, "minute@example.test")
+  assert limited[0] == 429
+  assert r.mailer.sent.size == 1
+
+  # Three mails per address per 24 hours: the fourth is refused.
+  r = rig(url, [] of String)
+  subscribe(r, "day@example.test")
+  age_attempts(r)
+  subscribe(r, "day@example.test")
+  age_attempts(r)
+  subscribe(r, "day@example.test")
+  assert r.mailer.sent.size == 3
+  age_attempts(r)
+  assert subscribe(r, "day@example.test")[0] == 429
+  assert r.mailer.sent.size == 3
+
+  # Fifty mails for the whole service per hour: the fifty-first is refused.
+  r = rig(url, [] of String)
+  r.db.exec("insert into attempts (kind, key) select 'mail', 'filler' from generate_series(1, 49)").or_panic
+  assert subscribe(r, "fiftieth@example.test")[0] == 200
+  assert subscribe(r, "fiftyfirst@example.test")[0] == 429
+  assert r.mailer.sent.size == 1
+
+  # Only the allowlist ever reaches the mailer.
+  r = rig(url, ["owner@example.test"])
+  refused = subscribe(r, "stranger@example.test")
+  assert refused[0] == 422 && refused[1].includes?("This test site only sends to its test addresses")
+  assert r.mailer.sent.size == 0
+  assert subscribe(r, "Owner@Example.test")[0] == 200
+  assert r.mailer.sent.size == 1
+  assert r.mailer.sent[0].to == "owner@example.test"
+
+  # An address already confirmed gets the note and the same page as a new one.
+  r = rig(url, [] of String)
+  subscribe(r, "known@example.test")
+  send_form(r, "/confirm/" + newest_token(r), "")
+  age_attempts(r)
+  known = subscribe(r, "known@example.test")
+  fresh_page = subscribe(r, "newcomer@example.test")
+  assert known[0] == 200 && fresh_page[0] == 200
+  assert known[1] == fresh_page[1]
+  assert r.mailer.sent.size == 3
+  assert r.mailer.sent[1].subject == "You are already subscribed to the iyi newsletter"
+  assert r.mailer.sent[1].to == "known@example.test"
+  assert status_of(r, "known@example.test") == "confirmed"
+
+  # One-click unsubscribe, with no session and no CSRF token.
+  r = rig(url, [] of String)
+  subscribe(r, "leaving@example.test")
+  send_form(r, "/confirm/" + newest_token(r), "")
+  unsub = r.db.query_one("select unsubscribe_token from subscribers where email_key = $1", "leaving@example.test", as: String).or_panic
+  shown = send_get(r, "/unsubscribe/" + unsub)
+  assert shown[0] == 200 && shown[1].includes?("action=\"/unsubscribe/" + unsub)
+  gone = send_form(r, "/unsubscribe/" + unsub, "List-Unsubscribe=One-Click")
+  assert gone[0] == 200 && gone[1].includes?("You are unsubscribed")
+  assert status_of(r, "leaving@example.test") == "unsubscribed"
+  assert send_form(r, "/unsubscribe/not-a-token", "")[0] == 404
+
+  # Unsubscribe from pending invalidates both confirmation credentials.
+  r = rig(url, [] of String)
+  subscribe(r, "pending-leaving@example.test")
+  first = newest_token(r)
+  age_attempts(r)
+  subscribe(r, "pending-leaving@example.test")
+  second = newest_token(r)
+  unsub = r.db.query_one("select unsubscribe_token from subscribers where email_key = $1", "pending-leaving@example.test", as: String).or_panic
+  assert send_form(r, "/unsubscribe/" + unsub, "")[0] == 200
+  cleared = r.db.query_one("select confirm_token_hash is null and previous_confirm_token_hash is null and confirm_expires_at is null and previous_confirm_expires_at is null from subscribers where email_key = $1", "pending-leaving@example.test", as: Bool).or_panic
+  assert cleared
+  assert send_form(r, "/confirm/" + first, "")[0] == 410
+  assert send_form(r, "/confirm/" + second, "")[0] == 410
+
+  # Health answers from the database.
+  r = rig(url, [] of String)
+  health = send_get(r, "/health")
+  assert health[0] == 200 && health[1] == "ok"
+  assert send_get(r, "/ready")[0] == 200
+
+  # Confirm queues ahead of resend on the row: resend must see confirmed.
+  r = rig(url, [] of String)
+  subscribe(r, "race-state@example.test")
+  token = newest_token(r)
+  age_attempts(r)
+  race_confirm_resend(r, token)
+  assert status_of(r, "race-state@example.test") == "confirmed"
+  prove_migration_lock(r.db, url)
+
+  r = rig(url, [] of String)
+  subscribe(r, "race-state@example.test")
+  token = newest_token(r)
+  unsub = r.db.query_one("select unsubscribe_token from subscribers where email_key = $1", "race-state@example.test", as: String).or_panic
+  race_unsubscribe_confirm(r, token, unsub)
+  assert status_of(r, "race-state@example.test") == "unsubscribed"
+
+  r = rig(url, [] of String)
+  prove_reservation_lock(r.db, false)
+  assert r.db.query_one("select count(*) from attempts", as: Int64).or_panic == 1
+  r = rig(url, [] of String)
+  r.db.exec("insert into attempts (kind, key, at) select 'mail', 'race@example.test', now() - interval '2 minutes' from generate_series(1, 2)").or_panic
+  prove_reservation_lock(r.db, true)
+  assert r.db.query_one("select count(*) from attempts", as: Int64).or_panic == 3
+
+  # Concurrent contenders cannot oversubscribe the last slot of any window.
+  r = rig(url, [] of String)
+  race_subscribe(r.db, true)
+  assert r.db.query_one("select count(*) from attempts", as: Int64).or_panic == 1
+  r = rig(url, [] of String)
+  r.db.exec("insert into attempts (kind, key, at) select 'mail', 'race@example.test', now() - interval '2 minutes' from generate_series(1, 2)").or_panic
+  race_subscribe(r.db, true)
+  assert r.db.query_one("select count(*) from attempts", as: Int64).or_panic == 3
+  r = rig(url, [] of String)
+  r.db.exec("insert into attempts (kind, key) select 'mail', 'seed' from generate_series(1, 49)").or_panic
+  race_subscribe(r.db, false)
+  assert r.db.query_one("select count(*) from attempts", as: Int64).or_panic == 50
+end

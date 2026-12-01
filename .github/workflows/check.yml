@@ -22,6 +22,20 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       IYI_VERSION: 0.22.0
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: newsletter
+          POSTGRES_PASSWORD: newsletter-ci-only
+          POSTGRES_DB: newsletter_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U newsletter -d newsletter_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +46,17 @@ jobs:
           echo "$HOME/.iyi/bin" >> "$GITHUB_PATH"
       - run: iyi fmt --check
       - run: iyi vet newsletter.iyi
-      - run: iyi test
+      - name: Tests, including the database-backed subscribe tests
+        env:
+          NEWSLETTER_TEST_DATABASE_URL: postgres://newsletter:newsletter-ci-only@127.0.0.1:5432/newsletter_test
+        run: iyi test
+      - name: Reject non-test database before connecting
+        run: |
+          if output=$(NEWSLETTER_TEST_DATABASE_URL=postgres://invalid@127.0.0.1:1/production iyi test subscribe_test.iyi 2>&1); then
+            echo "non-test database was not refused"
+            exit 1
+          fi
+          printf '%s\n' "$output" | grep -F 'NEWSLETTER_TEST_DATABASE_URL must name a database ending in _test'
   image:
     runs-on: ubuntu-24.04
     steps:
@@ -40,10 +64,11 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -t newsletter:ci .
-      - name: Check runtime and routes
+      - name: Check runtime, linkage and routes
         run: |
-          docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css'
-          docker run -d --name newsletter -p 127.0.0.1:18080:8080 -e PORT=8080 newsletter:ci
+          docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css && test -s /app/db/migrations/20261130000000_create_newsletter.sql'
+          docker run --rm --entrypoint sh newsletter:ci -c 'output=$(ldd /usr/local/bin/newsletter) || exit 1; printf "%s\n" "$output"; ! printf "%s\n" "$output" | grep -q libsqlite3'
+          docker run -d --name newsletter -p 127.0.0.1:18080:8080 -e PORT=8080 -e BASE_URL=http://127.0.0.1:18080 -e IYI_WEB_ENV=production newsletter:ci
           trap 'docker rm -f newsletter' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/health && break; sleep 1; done
           test "$(curl -fsS http://127.0.0.1:18080/health)" = ok

@@ -1,0 +1,19 @@
+module src/storage
+
+import db
+import pg
+import miyrate
+import db/db/core::{Database}
+import db/db/errors::{DBError}
+import miyrate/miyrate/errors::{MiyrateError}
+
+pub def open_database(url : String) : Database | MiyrateError | DBError
+  lock = Db.connect(url)!
+  defer lock.close
+  lock.scalar("select pg_advisory_lock(728300217, 1)")!
+  defer lock.scalar("select pg_advisory_unlock(728300217, 1)")
+  database = Db.open(url)!
+  Miyrate.connection_url = url
+  Miyrate.up(database)!
+  database
+end

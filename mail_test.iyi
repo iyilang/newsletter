@@ -1,0 +1,47 @@
+module mail_test
+
+import std/socket::{IyiSocket}
+import std/time::{Time}
+import src/mail::{ResendMailer, Message, MailError}
+
+def probe(response : String, drip : Bool = false) : String | MailError
+  listener = IyiSocket.listen("127.0.0.1", 0)
+  url = "http://127.0.0.1:#{listener.local_port}"
+  result = MailError.new("not called").as(String | MailError)
+  group do |g|
+    g.spawn do
+      socket = listener.accept.or_panic
+      socket.read
+      socket.write(response)
+      if drip
+        80.times do
+          sleep 100
+          sent = socket.write("x")
+          break unless sent.is_a?(Int32)
+        end
+      end
+      socket.close
+      listener.close
+      nil
+    end
+    mailer = ResendMailer.new("test-secret-never-log", "sender@example.test", url)
+    message = Message.new("reader@example.test", "Subject", "body", "body", "test-key")
+    result = mailer.deliver(message)
+  end
+  result
+end
+
+redirect = probe("HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:1/other\r\nContent-Length: 0\r\n\r\n")
+raise "redirect did not fail" unless redirect.is_a?(MailError)
+assert redirect.message == "Resend answered 307"
+assert !redirect.message.includes?("test-secret-never-log")
+malformed = probe("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nno!")
+assert malformed.is_a?(MailError) && malformed.ambiguous
+large_body = "{\"id\":\"ok\",\"padding\":\"" + "x" * 5000 + "\"}"
+oversized = probe("HTTP/1.1 200 OK\r\nContent-Length: #{large_body.bytesize}\r\n\r\n" + large_body)
+assert oversized.is_a?(MailError) && oversized.ambiguous
+start = Time.monotonic
+slow = probe("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n", true)
+elapsed = Time.monotonic - start
+assert slow.is_a?(MailError) && slow.ambiguous
+assert elapsed.total_milliseconds < 7000

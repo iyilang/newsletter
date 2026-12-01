@@ -43,6 +43,27 @@ address is written into the code or the emails. The service reads these from con
 | `FROM_ADDRESS` | The address issues are sent from. |
 | `DATABASE_URL` | Where subscribers and issues are kept. |
 
+## Known limits before public launch
+
+The service-wide mail budget can be exhausted by a single caller using distinct
+addresses. The staging allowlist limits mail to configured test recipients; it
+is not a source-based abuse control. A source or challenge gate is required
+before unrestricted signup.
+
+The inbox page is the same for new and confirmed addresses, but response time
+and failures may reveal membership. No timing resistance has been established.
+
+A pending address may have two live confirmation hashes. A failed or ambiguous
+resend leaves the earlier link usable. A further request creates a new token and
+reservation, consumes quota, and uses a new provider idempotency key. It does
+not replay an earlier request.
+`/health` reports process liveness; `/ready` reports whether subscribing is
+configured and the database answers. When a configured database is unavailable
+at startup, migration fails and the process does not bind. It must restart
+after the database recovers; the public pages do not remain available during
+that cold-start failure.
+
+
 ## Contributing
 
 Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the house rules,

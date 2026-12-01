@@ -1,0 +1,129 @@
+module src/subscribers
+
+import std/log::{Log}
+import db/db/core::{Database, Connection}
+import db/db/errors::{DBError}
+import src/emails::{confirmation_message, note_message}
+import src/limits::{mail_wait, record_attempt}
+import src/mail::{Mailer, Message, MailError}
+import src/tokens::{new_token, token_hash, log_label}
+
+LOG = Log.for("newsletter")
+
+pub class Outcome
+  getter kind : Symbol
+  getter wait : Int64
+
+  def initialize(@kind : Symbol, @wait : Int64 = 0_i64)
+  end
+end
+
+pub def valid_address?(address : String) : Bool
+  return false if address.empty? || address.size > 254
+  parts = address.split("@")
+  return false unless parts.size == 2
+  return false if parts[0].empty? || parts[1].empty?
+  return false unless parts[1].includes?(".")
+  return false if parts[1].starts_with?(".") || parts[1].ends_with?(".")
+  clean = true
+  ["<", ">", "\"", "'", " ", ",", ";", "(", ")", "[", "]", "\\", "\t", "\r", "\n"].each do |bad|
+    clean = false if address.includes?(bad)
+  end
+  clean
+end
+
+class SubscriberRow
+  getter id : Int64
+  getter status : String
+  getter email : String
+
+  def initialize(@id : Int64, @status : String, @email : String)
+  end
+end
+
+pub class Subscriptions
+  def initialize(@db : Database, @mailer : Mailer, @base_url : String, @from : String, allowlist : Array(String))
+    @allowlist = {} of String => String
+    allowlist.each do |address|
+      key = address.strip.downcase
+      @allowlist[key] = address.strip unless @allowlist.has_key?(key)
+    end
+  end
+
+  pub def healthy? : Bool
+    !@db.scalar("select 1").is_a?(DBError)
+  end
+
+  pub def subscribe(raw : String) : Outcome | DBError
+    address = raw.strip
+    return Outcome.new(:invalid) unless valid_address?(address)
+    key = address.downcase
+    target = allowed_address(key)
+    return Outcome.new(:refused) if target.nil?
+    address = target unless @allowlist.empty?
+    # The transaction-scoped lock serializes quota checks, reservations and
+    # subscriber state across requests and application instances. The mailer
+    # is called only after the transaction has released that lock.
+    reserved = @db.transaction do |tx|
+      reserve(tx.connection, address, key)
+    end!
+    return Outcome.new(:failed) if reserved.nil?
+    return reserved if reserved.is_a?(Outcome)
+    deliver(reserved, key)
+  end
+
+  private def reserve(conn : Connection, address : String, key : String) : Outcome | Message | DBError
+    conn.exec("select pg_advisory_xact_lock(728300217, 2)")!
+    row = conn.query_one?("select id, status, email from subscribers where email_key = $1 for update", key) do |rs|
+      SubscriberRow.new(rs.read(Int64)!, rs.read(String)!, rs.read(String)!)
+    end!
+    return Outcome.new(:refused) if row && !@allowlist.empty? && row.email != address
+    address = row.email if row
+    wait = mail_wait(conn, key)!
+    return Outcome.new(:limited, wait) unless wait.nil?
+    attempt = record_attempt(conn, key)!
+    if row && row.status == "confirmed"
+      return note_message(address, "note-#{attempt}")
+    end
+    id = if row
+           row.id
+         else
+           conn.query_one("insert into subscribers (email, email_key, status, unsubscribe_token) values ($1, $2, 'pending', $3) returning id", address, key, new_token, as: Int64)!
+         end
+    token = new_token
+    conn.exec("update subscribers set status = 'pending', previous_confirm_token_hash = confirm_token_hash, previous_confirm_expires_at = confirm_expires_at, confirm_token_hash = $1, confirm_expires_at = now() + interval '48 hours', confirm_sent_at = now() where id = $2 and status <> 'confirmed'", token_hash(token), id)!
+    confirmation_message(address, "#{@base_url}/confirm/#{token}", "confirm-#{attempt}")
+  end
+
+  pub def confirm_valid?(token : String) : Bool | DBError
+    @db.query_one("select exists(select 1 from subscribers where status = 'pending' and ((confirm_token_hash = $1 and confirm_expires_at > now()) or (previous_confirm_token_hash = $1 and previous_confirm_expires_at > now())))", token_hash(token), as: Bool)
+  end
+
+  # Either of the two current, unexpired hashes may confirm once. The write
+  # takes the row lock and checks its current state and expiry atomically.
+  pub def confirm(token : String) : Bool | DBError
+    done = @db.query_one?("update subscribers set status = 'confirmed', confirmed_at = now(), confirm_token_hash = null, confirm_expires_at = null, previous_confirm_token_hash = null, previous_confirm_expires_at = null where status = 'pending' and ((confirm_token_hash = $1 and confirm_expires_at > now()) or (previous_confirm_token_hash = $1 and previous_confirm_expires_at > now())) returning id", token_hash(token), as: Int64)!
+    !done.nil?
+  end
+
+  pub def unsubscribe(token : String) : Bool | DBError
+    done = @db.query_one?("update subscribers set status = 'unsubscribed', unsubscribed_at = coalesce(unsubscribed_at, now()), confirm_token_hash = null, confirm_expires_at = null, previous_confirm_token_hash = null, previous_confirm_expires_at = null where unsubscribe_token = $1 returning id", token, as: Int64)!
+    !done.nil?
+  end
+
+  private def allowed_address(key : String) : String?
+    return key if @allowlist.empty?
+    @allowlist[key]?
+  end
+
+  private def deliver(message : Message, key : String) : Outcome
+    result = @mailer.deliver(message)
+    if result.is_a?(MailError)
+      return Outcome.new(:inbox) if result.ambiguous
+      LOG.info { "mail for #{log_label(key)} failed: #{result.message}" }
+      return Outcome.new(:failed)
+    end
+    LOG.info { "mail for #{log_label(key)} sent as #{result}" }
+    Outcome.new(:inbox)
+  end
+end

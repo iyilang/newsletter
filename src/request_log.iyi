@@ -1,0 +1,23 @@
+module src/request_log
+
+import web/iyi_web/log::{Logger, STDOUT_LOCK}
+import web/iyi_web/context::{Context}
+import std/time::{Span}
+
+# Match only known routes. Unknown paths are never included in request logs.
+pub def route_label(path : String) : String
+  return "/confirm/:token" if path.starts_with?("/confirm/")
+  return "/unsubscribe/:token" if path.starts_with?("/unsubscribe/")
+  return path if ["/", "/archive", "/subscribe", "/health", "/ready"].includes?(path)
+  "other"
+end
+
+pub class SafeLogger < Logger
+  pub def request(ctx : Context, elapsed : Span) : Nil
+    write(ctx.request.method + " " + route_label(ctx.request.path) + " " + ctx.response.status_code.to_s + " " + elapsed.total_milliseconds.to_s + "ms")
+  end
+
+  pub def write(message : String) : Nil
+    STDOUT_LOCK.lock { |_| puts message }
+  end
+end
