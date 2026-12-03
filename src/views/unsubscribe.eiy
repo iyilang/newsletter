@@ -1,9 +1,7 @@
-<section class="band">
-  <div class="wrap">
-    <h1 tabindex="-1">Unsubscribe</h1>
-    <p>Press the button and you are off the list. No reason is asked for.</p>
-    <form action="/unsubscribe/<%= token %>" method="post">
-      <button class="btn" type="submit">Unsubscribe</button>
-    </form>
-  </div>
-</section>
+<div class="wrap page">
+  <h1 tabindex="-1">Unsubscribe</h1>
+  <p class="lead">Press the button and you are off the list. No reason is asked for.</p>
+  <form class="actions" action="/unsubscribe/<%= token %>" method="post">
+    <button class="button" type="submit">Unsubscribe</button>
+  </form>
+</div>

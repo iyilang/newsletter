@@ -19,9 +19,13 @@ These hold for everything here: pages, emails, issues and documents.
 - **Every number has a source.** A number or a claim about iyi comes from the iyi README or
   another file in [iyilang/iyi](https://github.com/iyilang/iyi), and the issue's Sources
   section says where. If you cannot find it there, leave it out.
-- **No hostnames.** Pages link with relative URLs. Links in emails are built from the
-  configured base URL, because the newsletter's address will change.
-- **Nothing loaded from another host.** Fonts are embedded and images are local files.
+- **No hostnames of our own.** Pages link to their own routes with relative URLs. Links in
+  emails are built from the configured base URL, because the newsletter's address will
+  change. The only absolute links are the iyi project's sites in the shared masthead and
+  footer, and `site_test.iyi` holds that list.
+- **Nothing loaded from another host.** Fonts are local files and images are local files.
+- **The look is iyi.dev's.** Colours, type, masthead and footer follow iyilang/website;
+  change a token there first, then here.
 - **No em dashes or en dashes.** Use a comma, a colon, parentheses or a full stop.
 - **No emoji as icons.**
 - **Photographs are generated, and the prompt is kept.** No text, logos or real people in an

@@ -1,0 +1,40 @@
+module docs/preview/serve
+
+import std/env::{ENV}
+import web/iyi_web/config::{config}
+import web/iyi_web/dsl::*
+import src/site::{site_routes}
+import src/storage::{open_database}
+import src/mail::{Mailer, Message, MailError}
+import src/subscribers::{Subscriptions}
+
+# A local server for looking at every page and state, built and run from the
+# repository root:
+#
+#   iyi build docs/preview/serve.iyi -o /tmp/nl-preview
+#   PREVIEW_DATABASE_URL=postgres://.../anything_test PORT=18081 /tmp/nl-preview
+#
+# Without PREVIEW_DATABASE_URL it serves the public pages with subscribing
+# closed, as production does today. With it, subscribing works against that
+# database and no mail leaves the machine: each message is printed, and its
+# HTML is written to PREVIEW_MAIL_FILE. An address starting with "fail" gets a
+# refused send, and PREVIEW_ALLOWLIST (comma separated) turns on the allowlist.
+class PrintMailer < Mailer
+  def deliver(message : Message) : String | MailError
+    return MailError.new("rejected") if message.to.starts_with?("fail")
+    puts "MAIL to=#{message.to} subject=#{message.subject}"
+    puts "MAILTEXT #{message.text.gsub("\n", " | ")}"
+    File.write(ENV["PREVIEW_MAIL_FILE"]? || "/tmp/nl-preview-last-mail.html", message.html)
+    "preview"
+  end
+end
+
+url = ENV["PREVIEW_DATABASE_URL"]? || ""
+if url.empty?
+  mount site_routes
+else
+  allow = (ENV["PREVIEW_ALLOWLIST"]? || "").split(",").reject(&.empty?)
+  database = open_database(url).or_panic
+  mount site_routes(Subscriptions.new(database, PrintMailer.new, "http://127.0.0.1:" + (ENV["PORT"]? || "3000"), "preview@example.test", allow))
+end
+run

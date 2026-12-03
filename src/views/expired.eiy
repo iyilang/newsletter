@@ -1,6 +1,4 @@
-<section class="band">
-  <div class="wrap">
-    <h1 tabindex="-1">This link has expired</h1>
-    <p>The link was already used, was replaced by a newer one, or is more than 48 hours old. Subscribe again to get a new link.</p>
-  </div>
-</section>
+<div class="wrap page">
+  <h1 tabindex="-1">This link has expired</h1>
+  <p class="lead">The link was already used, was replaced by a newer one, or is more than 48 hours old. Subscribe again to get a new link.</p>
+</div>

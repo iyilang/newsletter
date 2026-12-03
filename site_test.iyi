@@ -49,6 +49,12 @@ missing = dispatch(app, "GET", "/not-here").response
 assert missing.status_code == 404
 issue = dispatch(app, "GET", "/issues/1").response
 assert issue.status_code == 404
+# The pages link to their own routes relatively, because the newsletter's own
+# address will change. The only absolute links are the iyi project's sites in
+# the shared masthead and footer.
+siblings = ["https://iyi.dev/", "https://packs.iyi.dev/", "https://forum.iyi.dev/", "https://github.com/iyilang/", "https://www.reddit.com/r/iyilang/", "https://discord.gg/hKYtbSNTx2", "https://x.com/iyi_lang"]
 [home.body, archive.body, closed.body, missing.body, issue.body].each do |body|
-  assert !body.includes?("http://") && !body.includes?("https://")
+  rest = body
+  siblings.each { |prefix| rest = rest.gsub(prefix, "") }
+  assert !rest.includes?("http://") && !rest.includes?("https://")
 end

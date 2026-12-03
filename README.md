@@ -9,8 +9,15 @@ click. A small admin is where an issue is written and sent.
 The public landing page and empty archive are built. Subscription is not open yet;
 the service does not send email or store subscriber addresses.
 
-The design is a clickable mock of every page and email in
-[`docs/plans/newsletter/`](docs/plans/newsletter/). Open
+The pages wear iyi.dev's design: its colour tokens, Mona Sans and JetBrains Mono, its
+masthead and footer, and the heart mascot, dark by default with a light scheme behind the
+masthead switch. [`docs/preview/index.html`](docs/preview/index.html) is a self-contained
+snapshot of the key pages in both schemes, and
+[`docs/preview/serve.iyi`](docs/preview/serve.iyi) runs every page and state locally
+without sending mail.
+
+The original design is a clickable mock of every page and email in
+[`docs/plans/newsletter/`](docs/plans/newsletter/), in its earlier look. Open
 `docs/plans/newsletter/mockup.html` in a browser: it needs no network and no account, and the
 bar at the foot of every page reaches every screen. That folder's
 [README](docs/plans/newsletter/README.md) lists the screens and the questions the design
@@ -72,5 +79,5 @@ and [SECURITY.md](SECURITY.md) says how to report a vulnerability privately.
 ## Licence
 
 Apache License 2.0. See [LICENSE](LICENSE). The fonts keep their own licence, the SIL Open
-Font License 1.1, and the photographs are machine-generated: [NOTICE](NOTICE) has the terms
-for both.
+Font License 1.1, the mascot is the iyi project's mark, and the photographs in the design
+mock are machine-generated: [NOTICE](NOTICE) has the terms for each.
