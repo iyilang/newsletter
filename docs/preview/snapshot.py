@@ -123,7 +123,7 @@ html, body {{ margin: 0; background: #0a0908; color: #f4f1ee; }}
 .frame {{ margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); border: 1px solid #66625f; border-radius: 16px; overflow: hidden; }}
 .frame .colophon {{ margin-top: 72px; }}
 .end {{ padding: 40px 16px 56px; text-align: center; color: #837d76; font: 400 12px "JetBrains Mono Variable", ui-monospace, monospace; }}
-@media (max-width: 760px) {{ .cover {{ grid-template-columns: minmax(0, 1fr); }} .cover img {{ order: -1; width: 160px; }} }}
+@media (max-width: 760px) {{ .cover {{ min-height: 0; gap: 20px; padding: 40px 24px 32px; grid-template-columns: minmax(0, 1fr) 120px; }} .cover h1 {{ font-size: 36px; }} .cover p {{ font-size: 15px; }} .cover img {{ width: 120px; }} .cover ul {{ display: none; }} }}
 </style>
 </head>
 <body class="deck">
