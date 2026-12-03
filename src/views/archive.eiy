@@ -1,9 +1,7 @@
-<section>
-  <div class="wrap pagehead">
-    <h1 tabindex="-1">Archive</h1>
-    <div class="empty">
-      <p>No issues have been sent yet.</p>
-      <p>The first one goes to every address confirmed by then. <a href="/">Subscribe</a></p>
-    </div>
+<div class="wrap page">
+  <h1 tabindex="-1">Archive</h1>
+  <div class="empty">
+    <p>No issues have been sent yet.</p>
+    <p>The first one goes to every address confirmed by then. <a href="/">Subscribe</a></p>
   </div>
-</section>
+</div>

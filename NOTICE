@@ -2,15 +2,37 @@ the iyi newsletter
 Copyright 2026 the iyi newsletter contributors
 
 This repository is licensed under the Apache License, Version 2.0 (see LICENSE),
-except for the fonts listed below, which keep their own licence.
+except for the fonts listed below, which keep their own licence, and the iyi
+mascot, which is the iyi project's mark.
 
 
 Fonts
 =====
 
-docs/plans/newsletter/fonts/ holds the font files the design uses, and
-docs/plans/newsletter/mockup.html embeds the same files as data URIs. They are
-unmodified copies of the woff2 files published in the @fontsource 5.3.0 npm
+public/fonts/ holds the font files the pages use, the same two families
+iyi.dev uses, and docs/preview/index.html embeds the same files as data URIs.
+They are unmodified copies of the woff2 files published in the
+@fontsource-variable 5.3.0 npm packages (@fontsource-variable/mona-sans and
+@fontsource-variable/jetbrains-mono). Each family is licensed under the SIL
+Open Font License, Version 1.1, and its licence text ships beside the files:
+
+  Mona Sans
+    Copyright 2022 The Mona Sans Project Authors
+    (https://github.com/github/mona-sans), with Reserved Font Name "Mona"
+    SIL Open Font License 1.1: public/fonts/OFL-mona-sans.txt
+    Files: mona-sans-latin-wdth-normal.woff2,
+           mona-sans-latin-ext-wdth-normal.woff2
+
+  JetBrains Mono
+    Copyright 2020 The JetBrains Mono Project Authors
+    (https://github.com/JetBrains/JetBrainsMono)
+    SIL Open Font License 1.1: public/fonts/OFL-jetbrains-mono.txt
+    Files: jetbrains-mono-latin-wght-normal.woff2,
+           jetbrains-mono-latin-ext-wght-normal.woff2
+
+docs/plans/newsletter/fonts/ holds the font files the earlier design mock uses,
+and docs/plans/newsletter/mockup.html embeds the same files as data URIs. They
+are unmodified copies of the woff2 files published in the @fontsource 5.3.0 npm
 packages (@fontsource/league-gothic, @fontsource-variable/literata and
 @fontsource/courier-prime). Each family is licensed under the SIL Open Font
 License, Version 1.1, and its licence text ships beside the files:
@@ -70,3 +92,13 @@ this notice says they were generated.
 
 To the extent this project holds rights in these images, they are licensed
 under the Apache License, Version 2.0, with the rest of the repository.
+
+
+The iyi mascot
+==============
+
+public/images/mascot-*.webp and the favicons in public/ are the iyi project's
+mascot, a red heart with an i on each cheek. They are unmodified copies of the
+files iyi.dev serves, built from iyilang/website (src/assets/mascot.png and
+public/favicon*). They are the project's mark, used here because the newsletter
+is the project's, and they are not offered under this repository's licence.

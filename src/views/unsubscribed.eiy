@@ -1,6 +1,4 @@
-<section class="band">
-  <div class="wrap">
-    <h1 tabindex="-1">You are unsubscribed</h1>
-    <p>This address will not get another issue.</p>
-  </div>
-</section>
+<div class="wrap page">
+  <h1 tabindex="-1">You are unsubscribed</h1>
+  <p class="lead">This address will not get another issue.</p>
+</div>
