@@ -57,10 +57,11 @@ jobs:
         shell: stoop sh {0}
       - run: iyi vet newsletter.iyi
         shell: stoop sh {0}
-      # The PostgreSQL service is external to the traced process tree.
+      # Service state is outside the trace, so always run database tests.
       - name: Tests, including the database-backed subscribe tests
         shell: stoop sh {0}
         env:
+          STOOP_FULL: "1"
           NEWSLETTER_TEST_DATABASE_URL: postgres://newsletter:newsletter-ci-only@127.0.0.1:5432/newsletter_test
         run: iyi test
       - name: Reject non-test database before connecting
