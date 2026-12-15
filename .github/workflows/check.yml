@@ -19,6 +19,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: jwaldrip/stoop@3ee92eb59799621effc4717461ef85944ed4af78 # v0.17.0
+        with:
+          scope: ci
       - name: Static checks on the mock
         shell: stoop sh {0}
         run: node docs/plans/newsletter/tools/check.mjs
@@ -49,6 +51,8 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/iyilang/iyi/v${IYI_VERSION}/install.sh | IYI_PREFIX="$HOME/.iyi" sh
           echo "$HOME/.iyi/bin" >> "$GITHUB_PATH"
       - uses: jwaldrip/stoop@3ee92eb59799621effc4717461ef85944ed4af78 # v0.17.0
+        with:
+          scope: ci
       - run: iyi fmt --check
         shell: stoop sh {0}
       - run: iyi vet newsletter.iyi
