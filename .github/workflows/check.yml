@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # No cloud trust found in this repository.
+  id-token: write
 
 jobs:
   mock:
@@ -16,7 +18,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: jwaldrip/stoop@fa95fd8daf56ee4ce8a46ba8b9eb71eb43e8dfa3 # v0.17.1
+        with:
+          scope: ci
       - name: Static checks on the mock
+        shell: stoop sh {0}
         run: node docs/plans/newsletter/tools/check.mjs
   app:
     runs-on: ubuntu-24.04
@@ -44,13 +50,22 @@ jobs:
         run: |
           curl -fsSL https://raw.githubusercontent.com/iyilang/iyi/v${IYI_VERSION}/install.sh | IYI_PREFIX="$HOME/.iyi" sh
           echo "$HOME/.iyi/bin" >> "$GITHUB_PATH"
+      - uses: jwaldrip/stoop@fa95fd8daf56ee4ce8a46ba8b9eb71eb43e8dfa3 # v0.17.1
+        with:
+          scope: ci
       - run: iyi fmt --check
+        shell: stoop sh {0}
       - run: iyi vet newsletter.iyi
+        shell: stoop sh {0}
+      # Service state is outside the trace, so always run database tests.
       - name: Tests, including the database-backed subscribe tests
+        shell: stoop sh {0}
         env:
+          STOOP_FULL: "1"
           NEWSLETTER_TEST_DATABASE_URL: postgres://newsletter:newsletter-ci-only@127.0.0.1:5432/newsletter_test
         run: iyi test
       - name: Reject non-test database before connecting
+        shell: stoop sh {0}
         run: |
           if output=$(NEWSLETTER_TEST_DATABASE_URL=postgres://invalid@127.0.0.1:1/production iyi test subscribe_test.iyi 2>&1); then
             echo "non-test database was not refused"
@@ -63,7 +78,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # This build populates Docker's image store for the runtime check.
       - run: docker build -t newsletter:ci .
+      # Docker uses a daemon outside stoop's traced process tree.
       - name: Check runtime, linkage and routes
         run: |
           docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css && test -s /app/db/migrations/20261130000000_create_newsletter.sql'
