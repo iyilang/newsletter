@@ -1,0 +1,33 @@
+module src/kit_assets
+
+import std/file::{File}
+import std/list::{List}
+import web/iyi_web/handler::{Handler}
+import web/iyi_web/context::{Context}
+
+# What the pages load from the kit: its styles and script, its images and
+# fonts, and the licences that sit beside the fonts.
+SERVED_EXTENSIONS = List.new([".css", ".js", ".png", ".webp", ".woff2", ".txt"])
+
+# Whether *path*, a path under /chrome, is one of the files above by its type.
+pub def kit_asset?(path : String) : Bool
+  SERVED_EXTENSIONS.includes?(File.extname(path))
+end
+
+# The kit under /chrome carries its HTML partials, its README, sync.sh and
+# chrome.lock beside the files above. Those are source for the renderer and
+# the sync, not files to serve, so everything under /chrome that is not one of
+# the types above is a 404. It runs before the static files do, so a file
+# vendored later is served by its type and needs no change here.
+pub class KitAssets < Handler
+  def initialize
+    super()
+    only ["/chrome/*"], "*"
+  end
+
+  pub def call(ctx : Context) : Nil
+    return call_next(ctx) unless only_match?(ctx)
+    return call_next(ctx) if kit_asset?(ctx.request.path)
+    ctx.halt(404, "Not found")
+  end
+end

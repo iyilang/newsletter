@@ -1,0 +1,21 @@
+module src/seo
+
+import std/text
+import src/settings::{setting}
+
+# Where the site lives. Used only when no address is configured, as in tests
+# and local runs.
+pub DEFAULT_SITE_URL = "https://newsletter.iyi.dev"
+
+# The address the site is served at, without a trailing slash: *configured*,
+# the BASE_URL every link in an email is built from, or the default. So the
+# canonical link and the social card name the same address the mail does: the
+# temporary Firebase address while that is configured, newsletter.iyi.dev once
+# it is.
+pub def site_url(configured : String?) : String
+  (configured || DEFAULT_SITE_URL).chomp("/")
+end
+
+pub SITE_URL         = site_url(setting("BASE_URL"))
+pub SITE_NAME        = "the iyi newsletter"
+pub SITE_DESCRIPTION = "Issues about iyi, the programming language. Each one takes one part of the language and says what it does, with the number that measures it and where that number comes from."

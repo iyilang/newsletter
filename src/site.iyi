@@ -1,25 +1,46 @@
 module src/site
 
+import std/digest::{SHA256}
+import std/file::{File}
 import web/iyi_web/router::{Router}
-import web/iyi_web/templates::{render}
+import web/iyi_web/templates::{render, raw}
 import db/db/errors::{DBError}
+import src/chrome::{Chrome}
+import src/seo::{SITE_URL, SITE_NAME, SITE_DESCRIPTION}
 import src/subscribers::{Subscriptions, Outcome}
 
+# What a page may load and run. The pages carry no inline script or style: the
+# masthead's menu and scheme switch are the shared kit's own script.
+CONTENT_SECURITY_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+# The head, masthead and footer every iyi property shares, vendored in
+# public/chrome and served under /chrome.
+CHROME = Chrome.load("public/chrome", "/chrome")
+# Goes in the stylesheet's URL, so a browser never pairs a page with a copy of
+# the stylesheet it cached from an older version of the site.
+ASSET_VERSION = SHA256.hexdigest(File.read("public/site.css"))[0, 12]
+FOOTER_BOTTOM = "<span>the iyi newsletter</span><span>Issues quote the iyi README and say where each number comes from.</span>"
+
+# Each page names its canonical path, empty for a page that has none: the
+# result of a form, a link that carries a token, an error. Those are kept out
+# of a search index.
 def home_page(message : String = "") : String
   title = "the iyi newsletter"
   view = "home"
+  canonical_path = message.empty? ? "/" : ""
   render "views/home.eiy", "views/layout.eiy"
 end
 
 def archive_page : String
   title = "Archive"
   view = "archive"
+  canonical_path = "/archive"
   render "views/archive.eiy", "views/layout.eiy"
 end
 
 def not_found_page : String
   title = "Page not found"
   view = "not-found"
+  canonical_path = ""
   render "views/not_found.eiy", "views/layout.eiy"
 end
 
@@ -27,36 +48,42 @@ end
 def inbox_page : String
   title = "Check your inbox"
   view = "inbox"
+  canonical_path = ""
   render "views/inbox.eiy", "views/layout.eiy"
 end
 
 def confirm_page(token : String) : String
   title = "Confirm your address"
   view = "confirm"
+  canonical_path = ""
   render "views/confirm.eiy", "views/layout.eiy"
 end
 
 def confirmed_page : String
   title = "You are subscribed"
   view = "confirmed"
+  canonical_path = ""
   render "views/confirmed.eiy", "views/layout.eiy"
 end
 
 def expired_page : String
   title = "This link has expired"
   view = "expired"
+  canonical_path = ""
   render "views/expired.eiy", "views/layout.eiy"
 end
 
 def unsubscribe_page(token : String) : String
   title = "Unsubscribe"
   view = "unsubscribe"
+  canonical_path = ""
   render "views/unsubscribe.eiy", "views/layout.eiy"
 end
 
 def unsubscribed_page : String
   title = "You are unsubscribed"
   view = "unsubscribed"
+  canonical_path = ""
   render "views/unsubscribed.eiy", "views/layout.eiy"
 end
 
@@ -69,6 +96,7 @@ pub def site_routes(subs : Subscriptions? = nil) : Router
   router.before do |env|
     env.response.headers["Cache-Control"] = "no-store"
     env.response.headers["Referrer-Policy"] = "no-referrer"
+    env.response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
   end
   router.get "/" do |env|
     env.response.headers["Cache-Control"] = "public, max-age=60"
