@@ -1,0 +1,28 @@
+module chrome_test
+
+import src/chrome::{Chrome}
+
+# The loader against the kit that is vendored here, so a kit pulled with a
+# renamed placeholder or navigation key fails this and not a page.
+chrome = Chrome.load("public/chrome", "/chrome")
+assert chrome.head.includes?("<script src=\"/chrome/theme.js\"></script>")
+assert !chrome.head.includes?("{{")
+
+# No key marks nothing: the newsletter is none of the shared sections.
+plain = chrome.masthead
+assert plain.includes?("<header class=\"iyi-masthead\">")
+assert !plain.includes?("aria-current") && !plain.includes?("{{")
+assert plain.includes?("src=\"/chrome/mascot-28.webp\"")
+
+# A key marks that one link.
+marked = chrome.masthead("docs")
+assert marked.includes?("data-nav=\"docs\" aria-current=\"page\"")
+assert marked.split("aria-current").size == 2
+["why", "guides", "agents", "blog", "install", "try", "docs", "packages", "forum", "github"].each do |key|
+  assert chrome.masthead(key).split("aria-current").size == 2
+end
+
+# The footer's own line goes where the kit puts it.
+footer = chrome.footer("<span>the line</span>")
+assert footer.includes?("<div class=\"iyi-colophon-bottom\"><span>the line</span></div>")
+assert !footer.includes?("{{")

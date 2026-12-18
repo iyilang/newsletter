@@ -20,12 +20,18 @@ These hold for everything here: pages, emails, issues and documents.
   another file in [iyilang/iyi](https://github.com/iyilang/iyi), and the issue's Sources
   section says where. If you cannot find it there, leave it out.
 - **No hostnames of our own.** Pages link to their own routes with relative URLs. Links in
-  emails are built from the configured base URL, because the newsletter's address will
-  change. The only absolute links are the iyi project's sites in the shared masthead and
-  footer, and `site_test.iyi` holds that list.
+  emails, and the canonical link and `og:url` of a page, are built from the configured base
+  URL (`BASE_URL`), because the newsletter's address will change. The only other absolute
+  links are the iyi project's sites in the shared masthead and footer, and `site_test.iyi`
+  holds that list.
 - **Nothing loaded from another host.** Fonts are local files and images are local files.
-- **The look is iyi.dev's.** Colours, type, masthead and footer follow iyilang/website;
-  change a token there first, then here.
+  The pages run no inline script or style, and `site_test.iyi` checks that, because their
+  content security policy would refuse it.
+- **The look is iyi.dev's.** The tokens, the two faces, the head, the masthead, the row under
+  it and the footer are the shared kit in `public/chrome`, vendored from iyilang/website.
+  Never edit it here: change it in the website, then pull it again (see below).
+  `public/site.css` holds only the newsletter's own layout, and may not use the kit's
+  classes or redeclare its tokens.
 - **No em dashes or en dashes.** Use a comma, a colon, parentheses or a full stop.
 - **No emoji as icons.**
 - **Photographs are generated, and the prompt is kept.** No text, logos or real people in an
@@ -44,6 +50,18 @@ checks the mock without a browser: no external URL, no hostname, every font embe
 image present, and no em dash or en dash. CI runs the same check on every pull request. If
 you change a font, rebuild the embedded copy with
 `node docs/plans/newsletter/tools/inline-fonts.mjs`.
+
+To pull a newer shared kit, take the website commit you want and run:
+
+```sh
+git clone --depth 1 https://github.com/iyilang/website /tmp/iyi-website
+sh /tmp/iyi-website/chrome/sync.sh pull COMMIT public/chrome
+sh public/chrome/sync.sh check public/chrome public/site.css
+```
+
+`public/chrome/chrome.lock` records the commit and the hash of every file. CI runs the
+`check` and fails when a vendored file was edited by hand, or when `public/site.css` uses a
+kit class or declares a kit token.
 
 Then open `docs/plans/newsletter/mockup.html` and click through the screens you touched.
 [`docs/plans/newsletter/README.md`](docs/plans/newsletter/README.md) lists every screen.

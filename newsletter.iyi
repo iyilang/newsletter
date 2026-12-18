@@ -4,14 +4,27 @@ import web/iyi_web/config::{config}
 import web/iyi_web/dsl::*
 import src/site::{site_routes}
 import src/boot::{boot}
+import src/kit_assets::{KitAssets}
 import src/request_log::{SafeLogger}
 
 config.compress = true
 config.logger = SafeLogger.new
+# First in the chain, so it answers before the static files are served.
+use KitAssets.new, 0
 
+# The stylesheet is linked with its content's version (`?v=`), so a versioned
+# address never changes and is kept for a year. The kit's styles and script sit
+# at fixed addresses under /chrome and change when the kit is pulled again, so
+# they are kept for minutes; its fonts and images are kept for a day.
 static_headers do |env, path, info|
-  versioned = env.request.query_string.starts_with?("v=")
-  env.response.headers["Cache-Control"] = versioned ? "public, max-age=31536000, immutable" : "public, max-age=86400"
+  request_path = env.request.path
+  env.response.headers["Cache-Control"] = if request_path.starts_with?("/chrome/") && (request_path.ends_with?(".css") || request_path.ends_with?(".js"))
+                                            "public, max-age=300, s-maxage=600"
+                                          elsif env.request.query_string.starts_with?("v=")
+                                            "public, max-age=31536000, immutable"
+                                          else
+                                            "public, max-age=86400"
+                                          end
 end
 
 mount site_routes(boot)

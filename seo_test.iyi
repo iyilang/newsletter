@@ -1,0 +1,11 @@
+module seo_test
+
+import src/seo::{site_url, DEFAULT_SITE_URL}
+
+# The temporary Firebase address and, later, the newsletter's own domain are
+# both just BASE_URL; a trailing slash is not part of it.
+assert site_url("https://iyi-newsletter.web.app") == "https://iyi-newsletter.web.app"
+assert site_url("https://iyi-newsletter.web.app/") == "https://iyi-newsletter.web.app"
+assert site_url("https://newsletter.iyi.dev") == "https://newsletter.iyi.dev"
+assert site_url(nil) == DEFAULT_SITE_URL
+assert DEFAULT_SITE_URL == "https://newsletter.iyi.dev"

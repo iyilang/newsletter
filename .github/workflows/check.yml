@@ -24,6 +24,19 @@ jobs:
       - name: Static checks on the mock
         shell: stoop sh {0}
         run: node docs/plans/newsletter/tools/check.mjs
+  chrome:
+    name: Check chrome kit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jwaldrip/stoop@v0
+        with:
+          scope: chrome
+      - name: Check chrome kit
+        shell: stoop sh {0}
+        run: sh public/chrome/sync.sh check public/chrome public/site.css
   app:
     runs-on: ubuntu-24.04
     env:
@@ -83,10 +96,19 @@ jobs:
       # Docker uses a daemon outside stoop's traced process tree.
       - name: Check runtime, linkage and routes
         run: |
-          docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css && test -s /app/db/migrations/20261130000000_create_newsletter.sql'
+          docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css && test -s /app/public/chrome/head.html && test -s /app/public/chrome/chrome.css && test -s /app/db/migrations/20261130000000_create_newsletter.sql'
           docker run --rm --entrypoint sh newsletter:ci -c 'output=$(ldd /usr/local/bin/newsletter) || exit 1; printf "%s\n" "$output"; ! printf "%s\n" "$output" | grep -q libsqlite3'
           docker run -d --name newsletter -p 127.0.0.1:18080:8080 -e PORT=8080 -e BASE_URL=http://127.0.0.1:18080 -e IYI_WEB_ENV=production newsletter:ci
           trap 'docker rm -f newsletter' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/health && break; sleep 1; done
           test "$(curl -fsS http://127.0.0.1:18080/health)" = ok
           curl -fsS http://127.0.0.1:18080/ | grep -q 'No issues have been sent yet.'
+          # The shared kit is rendered into the page and served, and the page
+          # names the configured address as its own.
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'class="iyi-masthead"'
+          curl -fsS http://127.0.0.1:18080/ | grep -q '<link rel="canonical" href="http://127.0.0.1:18080/">'
+          curl -fsS http://127.0.0.1:18080/chrome/chrome.css | grep -q 'iyi-masthead'
+          curl -fsS -D - -o /dev/null http://127.0.0.1:18080/ | grep -qi "^content-security-policy: .*script-src 'self'"
+          # The kit's partials and lock are source, not files to serve.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/chrome/head.html)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/chrome/chrome.lock)" = 404

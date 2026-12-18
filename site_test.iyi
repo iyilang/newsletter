@@ -3,7 +3,10 @@ module site_test
 import web/iyi_web/router::{RouteHandler}
 import web/iyi_web/harness::*
 import src/site::{site_routes}
+import src/seo::{SITE_URL}
+import src/kit_assets::{kit_asset?}
 import src/request_log::{SafeLogger}
+import std/file::{File}
 import std/time::{Time, Span}
 
 class CapturingLogger < SafeLogger
@@ -16,6 +19,28 @@ class CapturingLogger < SafeLogger
   def write(message : String) : Nil
     @lines << message
   end
+end
+
+# Whether a page carries code its content security policy would refuse: a
+# script without a source, a style element or attribute, an event handler.
+def inline_code?(body : String) : Bool
+  found = body.includes?("<style") || body.includes?(" style=")
+  ["onclick=", "onsubmit=", "onload=", "onerror=", "onchange=", "oninput=", "onfocus="].each do |handler|
+    found = true if body.includes?(" " + handler)
+  end
+  body.split("<script").each_with_index do |chunk, index|
+    found = true if index > 0 && !chunk.split(">")[0].includes?(" src=")
+  end
+  found
+end
+
+# Every file a page names under /chrome.
+def kit_files(body : String) : Array(String)
+  files = [] of String
+  body.split("/chrome/").each_with_index do |part, index|
+    files << part.split("\"")[0].split(" ")[0].split(",")[0] if index > 0
+  end
+  files
 end
 
 app = RouteHandler.new(site_routes)
@@ -49,12 +74,75 @@ missing = dispatch(app, "GET", "/not-here").response
 assert missing.status_code == 404
 issue = dispatch(app, "GET", "/issues/1").response
 assert issue.status_code == 404
+pages = [home.body, archive.body, closed.body, missing.body, issue.body]
+
+# The pages wear the shared iyi kit, served from /chrome: its head with the
+# theme and menu scripts, its masthead with the scheme switch, its footer with
+# the newsletter's own line, and every file they name is in the repository and
+# is one the server serves.
+pages.each do |body|
+  assert !body.includes?("{{")
+  assert body.includes?("src=\"/chrome/theme.js\"") && body.includes?("src=\"/chrome/chrome.js\"")
+  assert body.includes?("href=\"/chrome/tokens.css\"") && body.includes?("href=\"/chrome/chrome.css\"")
+  assert body.includes?("class=\"iyi-masthead\"") && body.includes?("iyi-scheme-toggle")
+  assert body.includes?("class=\"iyi-colophon\"")
+  assert body.includes?("class=\"iyi-colophon-bottom\"><span>the iyi newsletter</span>")
+  files = kit_files(body)
+  assert files.size > 0
+  files.each do |file|
+    assert File.file?("public/chrome/" + file)
+    assert kit_asset?("/chrome/" + file)
+  end
+end
+
+# The kit's HTML partials, README, sync.sh and lock are source, not files to
+# serve.
+["head.html", "masthead.html", "footer.html", "README.md", "sync.sh", "chrome.lock"].each do |source|
+  assert File.file?("public/chrome/" + source)
+  assert !kit_asset?("/chrome/" + source)
+end
+
+# The newsletter is none of the shared sections: the masthead marks no page,
+# and its own two pages are told apart in the row under it.
+assert !home.body.split("<nav class=\"iyi-subbar\"")[0].includes?("aria-current")
+assert home.body.split("aria-current=\"page\"").size == 2
+assert home.body.includes?("<a href=\"/\" aria-current=\"page\">Subscribe</a>")
+assert archive.body.split("aria-current=\"page\"").size == 2
+assert archive.body.includes?("<a href=\"/archive\" aria-current=\"page\">Archive</a>")
+
+# The policy refuses anything but this origin, and the pages need nothing else:
+# the menu and the scheme switch are the kit's script, not an inline one.
+[dispatch(app, "GET", "/"), dispatch(app, "POST", "/subscribe"), dispatch(app, "GET", "/not-here")].each do |reply|
+  policy = reply.response.headers["Content-Security-Policy"]? || ""
+  assert policy.includes?("default-src 'self'") && policy.includes?("script-src 'self'") && policy.includes?("style-src 'self'")
+  assert policy.includes?("object-src 'none'") && policy.includes?("base-uri 'none'") && policy.includes?("frame-ancestors 'none'")
+  assert policy.includes?("form-action 'self'")
+  assert !policy.includes?("unsafe") && !policy.includes?("*")
+end
+pages.each { |body| assert !inline_code?(body) }
+
+# Only a page a reader may land on has a canonical address, built from the
+# configured one; the result of a form, a link with a token and an error are
+# kept out of a search index.
+assert home.body.includes?("<link rel=\"canonical\" href=\"#{SITE_URL}/\">")
+assert home.body.includes?("<meta property=\"og:url\" content=\"#{SITE_URL}/\">")
+assert archive.body.includes?("<link rel=\"canonical\" href=\"#{SITE_URL}/archive\">")
+assert !home.body.includes?("noindex") && !archive.body.includes?("noindex")
+[closed.body, missing.body, issue.body].each do |body|
+  assert body.includes?("<meta name=\"robots\" content=\"noindex\">")
+  assert !body.includes?("rel=\"canonical\"") && !body.includes?("og:url")
+end
+
 # The pages link to their own routes relatively, because the newsletter's own
 # address will change. The only absolute links are the iyi project's sites in
-# the shared masthead and footer.
-siblings = ["https://iyi.dev/", "https://packs.iyi.dev/", "https://forum.iyi.dev/", "https://github.com/iyilang/", "https://www.reddit.com/r/iyilang/", "https://discord.gg/hKYtbSNTx2", "https://x.com/iyi_lang"]
-[home.body, archive.body, closed.body, missing.body, issue.body].each do |body|
+# the shared masthead and footer, and a page's canonical link and og:url, which
+# are built from the configured address.
+siblings = ["https://iyi.dev/", "https://guides.iyi.dev/", "https://try.iyi.dev/", "https://docs.iyi.dev/", "https://packs.iyi.dev/", "https://forum.iyi.dev/", "https://github.com/iyilang/", "https://www.reddit.com/r/iyilang/", "https://discord.gg/hKYtbSNTx2", "https://x.com/iyi_lang"]
+pages.each do |body|
   rest = body
   siblings.each { |prefix| rest = rest.gsub(prefix, "") }
+  own = rest.split(SITE_URL).size - 1
+  assert own == 0 || own == 2
+  rest = rest.gsub(SITE_URL, "")
   assert !rest.includes?("http://") && !rest.includes?("https://")
 end
