@@ -1,32 +1,19 @@
 /* The newsletter's own layout. The tokens, the two faces, the masthead, the
- * sub-row and the footer are the shared iyi kit in /chrome, vendored from
- * iyilang/website: change them there first, never here. This file draws only
+ * sub-row, the footer and the content layer are the shared iyi kit in
+ * /chrome, vendored from iyilang/website: change them there first, never
+ * here. The pages take their buttons, headings and the form's card surface
+ * from the kit by putting its classes on their markup. This file draws only
  * what is the newsletter's: the copy of a page, the subscribe form, the
  * archive. */
 
 [hidden] { display: none !important; }
 
 main img { max-width: 100%; height: auto; display: block; }
-main h1, main h2, main h3 { margin: 0; font-weight: 700; line-height: 1.04; letter-spacing: -0.04em; text-wrap: balance; }
-main h1 { font-size: var(--step-4); font-stretch: 106%; line-height: 1.03; }
-main h2 { font-size: var(--step-3); font-weight: 750; font-stretch: 108%; }
 main h1[tabindex="-1"]:focus { outline: none; }
 main p { margin: 0 0 1.05em; text-wrap: pretty; }
 main a { color: var(--brand-deep); text-decoration: none; }
 main p a, main dd a { text-decoration: underline; text-underline-offset: 0.18em; }
 main a:hover { color: var(--ink); }
-
-/* Buttons --------------------------------------------------------------- */
-
-.button {
-  display: inline-flex; align-items: center; gap: 8px;
-  width: fit-content; height: 44px; padding: 0 18px;
-  border: var(--hair) solid transparent; border-radius: var(--radius);
-  background: var(--brand); color: var(--on-brand);
-  font: 600 15px/1 var(--font-sans);
-  text-decoration: none; cursor: pointer;
-}
-.button:hover { color: var(--on-brand); filter: brightness(1.08); }
 
 /* Home ------------------------------------------------------------------ */
 
@@ -40,10 +27,7 @@ main a:hover { color: var(--ink); }
 .hero-art img { width: clamp(200px, 22vw, 280px); }
 .lead { max-width: 640px; color: var(--graphite); font-size: clamp(16px, 1.5vw, 18px); line-height: 1.6; }
 
-.subscribe {
-  margin-top: 12px; max-width: 560px; padding: 22px;
-  background: var(--card); border: var(--hair) solid var(--hairline); border-radius: var(--radius-lg);
-}
+.subscribe { margin-top: 12px; max-width: 560px; padding: 22px; }
 .subscribe label { display: block; margin: 0 0 8px; color: var(--graphite); font: 500 13px/1.3 var(--font-mono); }
 .fieldline { display: flex; gap: 10px; }
 .fieldline input {
@@ -78,7 +62,6 @@ main a:hover { color: var(--ink); }
   display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 32px;
   padding: 20px 0; border-bottom: var(--hair) solid var(--hairline);
 }
-.rules dt { font-size: var(--step-1); font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; }
 .rules dd { margin: 0; max-width: 62ch; color: var(--graphite); font-size: 17px; line-height: 1.6; }
 
 /* Inner pages ------------------------------------------------------------ */
@@ -102,5 +85,5 @@ main a:hover { color: var(--ink); }
   .subscribe { padding: 18px; }
   .fieldline { flex-direction: column; }
   .fieldline input { flex: none; }
-  .fieldline .button { width: 100%; justify-content: center; }
+  .fieldline button { width: 100%; justify-content: center; }
 }

@@ -21,7 +21,7 @@
 </head>
 <body data-view="<%= view %>">
 <%= raw(CHROME.masthead) %>
-<nav class="iyi-subbar" aria-label="The newsletter"><div class="iyi-subbar-inner"><div class="iyi-subbar-lead"><ul class="iyi-subbar-links"><li><a href="/"<% if view == "home" %> aria-current="page"<% end %>>Subscribe</a></li><li><a href="/archive"<% if view == "archive" %> aria-current="page"<% end %>>Archive</a></li></ul></div></div></nav>
+<%= raw(CHROME.subbar("The newsletter", subbar_lead(view))) %>
 <main id="main">
 <%= content %>
 </main>

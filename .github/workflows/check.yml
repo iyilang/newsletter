@@ -96,7 +96,7 @@ jobs:
       # Docker uses a daemon outside stoop's traced process tree.
       - name: Check runtime, linkage and routes
         run: |
-          docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css && test -s /app/public/chrome/head.html && test -s /app/public/chrome/chrome.css && test -s /app/db/migrations/20261130000000_create_newsletter.sql'
+          docker run --rm --entrypoint sh newsletter:ci -c 'test "$(id -u)" = 10001 && test -s /app/public/site.css && test -s /app/public/chrome/head.html && test -s /app/public/chrome/subbar.html && test -s /app/public/chrome/chrome.css && test -s /app/public/chrome/content.css && test -s /app/db/migrations/20261130000000_create_newsletter.sql'
           docker run --rm --entrypoint sh newsletter:ci -c 'output=$(ldd /usr/local/bin/newsletter) || exit 1; printf "%s\n" "$output"; ! printf "%s\n" "$output" | grep -q libsqlite3'
           docker run -d --name newsletter -p 127.0.0.1:18080:8080 -e PORT=8080 -e BASE_URL=http://127.0.0.1:18080 -e IYI_WEB_ENV=production newsletter:ci
           trap 'docker rm -f newsletter' EXIT
@@ -106,9 +106,14 @@ jobs:
           # The shared kit is rendered into the page and served, and the page
           # names the configured address as its own.
           curl -fsS http://127.0.0.1:18080/ | grep -q 'class="iyi-masthead"'
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'class="iyi-subbar"'
           curl -fsS http://127.0.0.1:18080/ | grep -q '<link rel="canonical" href="http://127.0.0.1:18080/">'
           curl -fsS http://127.0.0.1:18080/chrome/chrome.css | grep -q 'iyi-masthead'
+          curl -fsS http://127.0.0.1:18080/chrome/content.css | grep -q 'iyi-button'
           curl -fsS -D - -o /dev/null http://127.0.0.1:18080/ | grep -qi "^content-security-policy: .*script-src 'self'"
-          # The kit's partials and lock are source, not files to serve.
+          # The kit's partials, lock and conformance marker are source, not
+          # files to serve.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/chrome/head.html)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/chrome/subbar.html)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/chrome/chrome.lock)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/chrome/CONFORMANCE_REQUIRED)" = 404

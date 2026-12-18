@@ -1,14 +1,14 @@
 <div class="iyi-wrap">
   <div class="hero-row">
     <section class="page-hero">
-      <h1 tabindex="-1">the iyi newsletter</h1>
+      <h1 class="iyi-h1" tabindex="-1">the iyi newsletter</h1>
       <p class="lead">Issues about iyi, a language built for Developer &amp; Agentic Experience, Portability, Performance, and Efficiency. (iyi is Turkish for "good".)</p>
       <p class="lead">Each issue takes one part of the language and says what it does, with the number that measures it and where that number comes from.</p>
-      <form class="subscribe" id="subscribe" action="/subscribe" method="post" novalidate>
+      <form class="iyi-card subscribe" id="subscribe" action="/subscribe" method="post" novalidate>
         <label for="email">Email address</label>
         <div class="fieldline">
           <input id="email" name="email" type="email" autocomplete="email" inputmode="email" spellcheck="false" aria-describedby="email-hint email-msg" required>
-          <button class="button" type="submit">Subscribe</button>
+          <button class="iyi-button iyi-button--brand" type="submit">Subscribe</button>
         </div>
         <p class="formmsg" id="email-msg" role="alert"<% if message.empty? %> hidden<% end %>><%= message %></p>
         <p class="hint" id="email-hint">We send one email first, asking you to confirm. Nothing else arrives until you do.</p>
@@ -19,15 +19,15 @@
     </div>
   </div>
   <section class="section" aria-labelledby="issues-title">
-    <h2 id="issues-title">Issues so far</h2>
+    <h2 class="iyi-h2" id="issues-title">Issues so far</h2>
     <div class="empty"><p>No issues have been sent yet.</p><p>The first one goes to every address confirmed by then.</p></div>
   </section>
   <section class="section" aria-labelledby="how-title">
-    <h2 id="how-title">How subscribing works</h2>
+    <h2 class="iyi-h2" id="how-title">How subscribing works</h2>
     <dl class="rules">
-      <div><dt>Confirm</dt><dd>The first email asks you to confirm the address. Until you click its link you are not on the list, and nothing else is sent.</dd></div>
-      <div><dt>Read</dt><dd>Issues arrive by email, and each one stays in the archive here.</dd></div>
-      <div><dt>Leave</dt><dd>Every issue ends with an unsubscribe link. It opens a page with one button. Press it and you are off the list, and no reason is asked for.</dd></div>
+      <div><dt class="iyi-h3">Confirm</dt><dd>The first email asks you to confirm the address. Until you click its link you are not on the list, and nothing else is sent.</dd></div>
+      <div><dt class="iyi-h3">Read</dt><dd>Issues arrive by email, and each one stays in the archive here.</dd></div>
+      <div><dt class="iyi-h3">Leave</dt><dd>Every issue ends with an unsubscribe link. It opens a page with one button. Press it and you are off the list, and no reason is asked for.</dd></div>
     </dl>
   </section>
 </div>

@@ -6,6 +6,7 @@ import src/chrome::{Chrome}
 # renamed placeholder or navigation key fails this and not a page.
 chrome = Chrome.load("public/chrome", "/chrome")
 assert chrome.head.includes?("<script src=\"/chrome/theme.js\"></script>")
+assert chrome.head.includes?("<link rel=\"stylesheet\" href=\"/chrome/content.css\">")
 assert !chrome.head.includes?("{{")
 
 # No key marks nothing: the newsletter is none of the shared sections.
@@ -21,6 +22,15 @@ assert marked.split("aria-current").size == 2
 ["why", "guides", "agents", "blog", "install", "try", "docs", "packages", "forum", "github"].each do |key|
   assert chrome.masthead(key).split("aria-current").size == 2
 end
+
+# The second row: the label is escaped for its attribute, the lead is the
+# page's own markup, and the search and end slots are empty.
+links = "<ul class=\"iyi-subbar-links\"><li><a href=\"/\" aria-current=\"page\">Home</a></li></ul>"
+row = chrome.subbar("The \"news\" & more", links)
+assert row.includes?("<nav class=\"iyi-subbar\" aria-label=\"The &quot;news&quot; &amp; more\">")
+assert row.includes?("<div class=\"iyi-subbar-lead\">" + links + "</div>")
+assert row.includes?("<div class=\"iyi-subbar-end\"></div>")
+assert !row.includes?("{{") && !row.includes?("iyi-search")
 
 # The footer's own line goes where the kit puts it.
 footer = chrome.footer("<span>the line</span>")

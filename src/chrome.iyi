@@ -1,20 +1,21 @@
 module src/chrome
 
 import std/file::{File}
+import std/html::{HTML}
 import std/list::{List}
 import std/text
 
 # The navigation keys of the shared masthead: the `data-nav` of each link.
 NAV_KEYS = List.new(["why", "guides", "agents", "blog", "install", "try", "docs", "packages", "forum", "github"])
 
-# The shared iyi site chrome: the head, the masthead and the footer that every
-# iyi property wears, vendored from iyilang/website into public/chrome. The
-# files are partials with two placeholders: the URL prefix the kit is served
-# under, and the footer's own bottom line.
+# The shared iyi site chrome: the head, the masthead, the row under it and the
+# footer that every iyi property wears, vendored from iyilang/website into
+# public/chrome. The files are partials with placeholders: the URL prefix the
+# kit is served under, the row's own links, and the footer's own bottom line.
 pub struct Chrome
   getter head : String
 
-  def initialize(@head : String, @masthead : String, @footer : String)
+  def initialize(@head : String, @masthead : String, @subbar : String, @footer : String)
   end
 
   # The partials under *dir*, with *prefix* (the path the kit is served
@@ -23,8 +24,9 @@ pub struct Chrome
     placeholder = "{" + "{chrome}" + "}"
     head = File.read("#{dir}/head.html").gsub(placeholder, prefix)
     masthead = File.read("#{dir}/masthead.html").gsub(placeholder, prefix)
+    subbar = File.read("#{dir}/subbar.html").gsub(placeholder, prefix)
     footer = File.read("#{dir}/footer.html").gsub(placeholder, prefix)
-    Chrome.new(head, masthead, footer)
+    Chrome.new(head, masthead, subbar, footer)
   end
 
   # The masthead, with the link whose navigation key is *current* marked as
@@ -36,6 +38,14 @@ pub struct Chrome
     key = "data-nav=\"#{current}\""
     raise "Missing chrome navigation key: #{current}" unless @masthead.includes?(key)
     @masthead.gsub(key, key + " aria-current=\"page\"")
+  end
+
+  # The second row, under the masthead: *label* names it for a screen reader,
+  # and *lead* (markup the program built, never a request's text) is the
+  # page's own links. The newsletter has no search and no actions, so those
+  # two slots stay empty and the links take the whole row.
+  def subbar(label : String, lead : String) : String
+    @subbar.gsub("{{label}}", HTML.escape(label)).gsub("{{lead}}", lead).gsub("{{search}}", "").gsub("{{end}}", "")
   end
 
   # The footer, with *bottom* (markup the program built, never a request's
