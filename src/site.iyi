@@ -12,13 +12,21 @@ import src/subscribers::{Subscriptions, Outcome}
 # What a page may load and run. The pages carry no inline script or style: the
 # masthead's menu and scheme switch are the shared kit's own script.
 CONTENT_SECURITY_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-# The head, masthead and footer every iyi property shares, vendored in
-# public/chrome and served under /chrome.
+# The head, masthead, second row and footer every iyi property shares,
+# vendored in public/chrome and served under /chrome.
 CHROME = Chrome.load("public/chrome", "/chrome")
 # Goes in the stylesheet's URL, so a browser never pairs a page with a copy of
 # the stylesheet it cached from an older version of the site.
 ASSET_VERSION = SHA256.hexdigest(File.read("public/site.css"))[0, 12]
 FOOTER_BOTTOM = "<span>the iyi newsletter</span><span>Issues quote the iyi README and say where each number comes from.</span>"
+
+# The links in the row under the masthead, the page the reader is on marked.
+# Built from the name of the page, never from a request.
+def subbar_lead(view : String) : String
+  subscribe = view == "home" ? " aria-current=\"page\"" : ""
+  archive = view == "archive" ? " aria-current=\"page\"" : ""
+  "<ul class=\"iyi-subbar-links\"><li><a href=\"/\"#{subscribe}>Subscribe</a></li><li><a href=\"/archive\"#{archive}>Archive</a></li></ul>"
+end
 
 # Each page names its canonical path, empty for a page that has none: the
 # result of a form, a link that carries a token, an error. Those are kept out

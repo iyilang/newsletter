@@ -61,6 +61,13 @@ def send_get(rig : Rig, path : String) : Tuple(Int32, String)
   {response.status_code, response.body}
 end
 
+# Whether a rendered page is built the way every page is: the kit's heading
+# class on its one h1, none of the retired local button class, and the kit's
+# second row under the masthead.
+def kit_page?(body : String) : Bool
+  body.split("<h1").size == 2 && body.includes?("<h1 class=\"iyi-h1\" tabindex=\"-1\">") && !body.includes?("class=\"button") && body.split("class=\"iyi-subbar\"").size == 2 && !body.includes?("{{")
+end
+
 def subscribe(rig : Rig, address : String) : Tuple(Int32, String)
   send_form(rig, "/subscribe", "email=" + address)
 end
@@ -220,7 +227,7 @@ else
   # The double opt-in path, with the confirm link only ever opening a form.
   r = rig(url, [] of String)
   sub = subscribe(r, "reader@example.test")
-  assert sub[0] == 200 && sub[1].includes?("Check your inbox")
+  assert sub[0] == 200 && sub[1].includes?("Check your inbox") && kit_page?(sub[1])
   assert r.mailer.sent.size == 1
   assert r.mailer.sent[0].to == "reader@example.test"
   assert r.mailer.sent[0].subject == "Confirm your address for the iyi newsletter"
@@ -228,9 +235,10 @@ else
   token = newest_token(r)
   get_confirm = send_get(r, "/confirm/" + token)
   assert get_confirm[0] == 200 && get_confirm[1].includes?("action=\"/confirm/" + token)
+  assert kit_page?(get_confirm[1]) && get_confirm[1].includes?("<button class=\"iyi-button iyi-button--brand\" type=\"submit\">Confirm this address</button>")
   assert status_of(r, "reader@example.test") == "pending"
   post_confirm = send_form(r, "/confirm/" + token, "")
-  assert post_confirm[0] == 200 && post_confirm[1].includes?("You are subscribed")
+  assert post_confirm[0] == 200 && post_confirm[1].includes?("You are subscribed") && kit_page?(post_confirm[1])
   assert status_of(r, "reader@example.test") == "confirmed"
   again = send_form(r, "/confirm/" + token, "")
   assert again[0] == 410
@@ -240,7 +248,7 @@ else
   subscribe(r, "late@example.test")
   r.db.exec("update subscribers set confirm_expires_at = now() - interval '1 second'").or_panic
   expired = send_form(r, "/confirm/" + newest_token(r), "")
-  assert expired[0] == 410 && expired[1].includes?("This link has expired")
+  assert expired[0] == 410 && expired[1].includes?("This link has expired") && kit_page?(expired[1])
   assert status_of(r, "late@example.test") == "pending"
 
   # An accepted resend preserves its predecessor; either can confirm once.
@@ -345,8 +353,9 @@ else
   unsub = r.db.query_one("select unsubscribe_token from subscribers where email_key = $1", "leaving@example.test", as: String).or_panic
   shown = send_get(r, "/unsubscribe/" + unsub)
   assert shown[0] == 200 && shown[1].includes?("action=\"/unsubscribe/" + unsub)
+  assert kit_page?(shown[1]) && shown[1].includes?("<button class=\"iyi-button iyi-button--brand\" type=\"submit\">Unsubscribe</button>")
   gone = send_form(r, "/unsubscribe/" + unsub, "List-Unsubscribe=One-Click")
-  assert gone[0] == 200 && gone[1].includes?("You are unsubscribed")
+  assert gone[0] == 200 && gone[1].includes?("You are unsubscribed") && kit_page?(gone[1])
   assert status_of(r, "leaving@example.test") == "unsubscribed"
   assert send_form(r, "/unsubscribe/not-a-token", "")[0] == 404
 

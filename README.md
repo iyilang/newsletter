@@ -16,10 +16,12 @@ as iyi.dev, the guides, the docs, iyipacks and try, with iyi.dev's colour tokens
 faces, Mona Sans and JetBrains Mono. The chrome lives in
 [iyilang/website](https://github.com/iyilang/website) and is vendored here into
 `public/chrome` from an exact commit, which `public/chrome/chrome.lock` records and CI
-checks; [CONTRIBUTING.md](CONTRIBUTING.md) says how to pull a newer one. Served from
-newsletter.iyi.dev, the page shares the scheme the reader picks with the masthead switch
-with the other iyi sites. The heart mascot stays on the landing page, and the newsletter's
-own pages, Subscribe and Archive, are reached from the row under the masthead.
+checks; [CONTRIBUTING.md](CONTRIBUTING.md) says how to pull a newer one. Its buttons,
+headings and the subscribe form's card come from the kit's content layer. A first visit
+follows the reader's light or dark system setting until the masthead switch is pressed; the
+choice is then remembered and, served from newsletter.iyi.dev, shared with the other iyi
+sites. The heart mascot stays on the landing page, and the newsletter's own pages, Subscribe
+and Archive, are reached from the row under the masthead.
 [`docs/preview/serve.iyi`](docs/preview/serve.iyi) runs every page and state locally
 without sending mail.
 

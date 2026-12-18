@@ -28,10 +28,13 @@ These hold for everything here: pages, emails, issues and documents.
   The pages run no inline script or style, and `site_test.iyi` checks that, because their
   content security policy would refuse it.
 - **The look is iyi.dev's.** The tokens, the two faces, the head, the masthead, the row under
-  it and the footer are the shared kit in `public/chrome`, vendored from iyilang/website.
-  Never edit it here: change it in the website, then pull it again (see below).
-  `public/site.css` holds only the newsletter's own layout, and may not use the kit's
-  classes or redeclare its tokens.
+  it, the footer and the content layer (buttons, eyebrow, headings, prose, code, cards and
+  chips) are the shared kit in `public/chrome`, vendored from iyilang/website. Never edit it
+  here: change it in the website, then pull it again (see below). A page takes a button, a
+  heading or a card from the kit by putting its class on the markup, such as
+  `iyi-button iyi-button--brand`, `iyi-h1` or `iyi-card`. `public/site.css` holds only the
+  newsletter's own layout: it writes no selector of the kit's, redeclares no token, and does
+  not restyle what the kit already draws.
 - **No em dashes or en dashes.** Use a comma, a colon, parentheses or a full stop.
 - **No emoji as icons.**
 - **Photographs are generated, and the prompt is kept.** No text, logos or real people in an

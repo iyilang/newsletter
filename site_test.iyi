@@ -7,6 +7,7 @@ import src/seo::{SITE_URL}
 import src/kit_assets::{kit_asset?}
 import src/request_log::{SafeLogger}
 import std/file::{File}
+import std/text
 import std/time::{Time, Span}
 
 class CapturingLogger < SafeLogger
@@ -32,6 +33,15 @@ def inline_code?(body : String) : Bool
     found = true if index > 0 && !chunk.split(">")[0].includes?(" src=")
   end
   found
+end
+
+# Where *marker* first appears in *body*, or -1.
+def where(body : String, marker : String) : Int32
+  if at = body.index(marker)
+    at
+  else
+    -1
+  end
 end
 
 # Every file a page names under /chrome.
@@ -77,13 +87,14 @@ assert issue.status_code == 404
 pages = [home.body, archive.body, closed.body, missing.body, issue.body]
 
 # The pages wear the shared iyi kit, served from /chrome: its head with the
-# theme and menu scripts, its masthead with the scheme switch, its footer with
-# the newsletter's own line, and every file they name is in the repository and
-# is one the server serves.
+# theme and menu scripts and its stylesheets, its masthead with the scheme
+# switch, its footer with the newsletter's own line, and every file they name
+# is in the repository and is one the server serves.
 pages.each do |body|
   assert !body.includes?("{{")
   assert body.includes?("src=\"/chrome/theme.js\"") && body.includes?("src=\"/chrome/chrome.js\"")
   assert body.includes?("href=\"/chrome/tokens.css\"") && body.includes?("href=\"/chrome/chrome.css\"")
+  assert body.includes?("href=\"/chrome/content.css\"")
   assert body.includes?("class=\"iyi-masthead\"") && body.includes?("iyi-scheme-toggle")
   assert body.includes?("class=\"iyi-colophon\"")
   assert body.includes?("class=\"iyi-colophon-bottom\"><span>the iyi newsletter</span>")
@@ -95,11 +106,26 @@ pages.each do |body|
   end
 end
 
-# The kit's HTML partials, README, sync.sh and lock are source, not files to
-# serve.
-["head.html", "masthead.html", "footer.html", "README.md", "sync.sh", "chrome.lock"].each do |source|
+# The kit's HTML partials, README, sync.sh, lock and conformance marker are
+# source, not files to serve.
+["head.html", "masthead.html", "subbar.html", "search.html", "footer.html", "README.md", "sync.sh", "chrome.lock", "CONFORMANCE_REQUIRED"].each do |source|
   assert File.file?("public/chrome/" + source)
   assert !kit_asset?("/chrome/" + source)
+end
+
+# The row under the masthead is the kit's second row: after the masthead,
+# before the one main and never inside it, with the newsletter's links in its
+# lead. The newsletter has no search and no actions, so those slots are empty.
+pages.each do |body|
+  masthead = where(body, "class=\"iyi-masthead\"")
+  row = where(body, "class=\"iyi-subbar\" aria-label=\"The newsletter\"")
+  main = where(body, "<main id=\"main\">")
+  footer = where(body, "class=\"iyi-colophon\"")
+  assert masthead >= 0 && masthead < row && row < main && main < footer
+  assert body.split("class=\"iyi-subbar\"").size == 2 && body.split("<main").size == 2
+  assert body.includes?("<div class=\"iyi-subbar-lead\"><ul class=\"iyi-subbar-links\"><li><a href=\"/\"")
+  assert body.includes?("<div class=\"iyi-subbar-end\"></div>")
+  assert !body.includes?("iyi-search")
 end
 
 # The newsletter is none of the shared sections: the masthead marks no page,
@@ -109,6 +135,25 @@ assert home.body.split("aria-current=\"page\"").size == 2
 assert home.body.includes?("<a href=\"/\" aria-current=\"page\">Subscribe</a>")
 assert archive.body.split("aria-current=\"page\"").size == 2
 assert archive.body.includes?("<a href=\"/archive\" aria-current=\"page\">Archive</a>")
+
+# The pages take their headings, buttons and the form's card surface from the
+# kit's content layer, by class, and not from a rule of their own: the one h1,
+# every h2 and the terms in the list say so, and the retired button class is
+# gone from every view.
+assert home.body.includes?("<h1 class=\"iyi-h1\" tabindex=\"-1\">the iyi newsletter</h1>")
+assert home.body.includes?("<form class=\"iyi-card subscribe\"")
+assert home.body.includes?("<button class=\"iyi-button iyi-button--brand\" type=\"submit\">Subscribe</button>")
+assert home.body.split("<h2").size == 3 && home.body.split("<h2 class=\"iyi-h2\"").size == 3
+assert home.body.split("<dt").size == 4 && home.body.split("<dt class=\"iyi-h3\">").size == 4
+pages.each do |body|
+  assert body.split("<h1").size == 2 && body.includes?("<h1 class=\"iyi-h1\" tabindex=\"-1\">")
+  assert !body.includes?("class=\"button")
+end
+["home", "archive", "confirm", "confirmed", "expired", "inbox", "not_found", "unsubscribe", "unsubscribed"].each do |view|
+  source = File.read("src/views/" + view + ".eiy")
+  assert source.split("<h1").size == 2 && source.includes?("<h1 class=\"iyi-h1\" tabindex=\"-1\">")
+  assert !source.includes?("class=\"button")
+end
 
 # The policy refuses anything but this origin, and the pages need nothing else:
 # the menu and the scheme switch are the kit's script, not an inline one.
