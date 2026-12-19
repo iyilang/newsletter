@@ -1,6 +1,6 @@
 # the iyi newsletter
 
-[![Net CI time saved in this repository over the last 30 days](https://metrics.stoop.build/b/juy6so54vmyitayjbky5wpxe53.svg)](https://metrics.stoop.build/r/juy6so54vmyitayjbky5wpxe53)
+[![Net CI time saved in this repository over the last 30 days](https://metrics.stoop.build/b/juy6so54vmyitayjbky5wpxe53.svg)](https://github.com/iyilang/newsletter/actions/workflows/stoop-report.yml)
 
 The newsletter for [iyi](https://iyi.dev), the programming language. A reader subscribes
 with a confirmation email, reads past issues in an archive, and leaves from any issue in one
