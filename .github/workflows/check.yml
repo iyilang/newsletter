@@ -75,8 +75,13 @@ jobs:
           shared-passes: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && 'managed' || '' }}
         env:
           STOOP_SECRET_KEY: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.STOOP_SECRET_KEY || '' }}
+      # Fetch and verify the selected modules once. A replayed vet doesn't
+      # populate this runner's module cache for the parallel database tests.
+      - name: Resolve pinned iyi modules
+        run: iyi mod reach
       - run: iyi fmt --check
-        shell: stoop sh {0}
+        # A fresh format pass took 186 ms versus 1,012 ms to restore its result.
+        shell: stoop sh --always {0}
       - run: iyi vet newsletter.iyi
         shell: stoop sh {0}
       # Service state is outside the trace, so always run database tests.
