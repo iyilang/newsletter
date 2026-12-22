@@ -21,6 +21,9 @@ jobs:
       - uses: jwaldrip/stoop@v0
         with:
           scope: ci
+          shared-passes: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && 'managed' || '' }}
+        env:
+          STOOP_SECRET_KEY: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.STOOP_SECRET_KEY || '' }}
       - name: Static checks on the mock
         shell: stoop sh {0}
         run: node docs/plans/newsletter/tools/check.mjs
@@ -34,6 +37,9 @@ jobs:
       - uses: jwaldrip/stoop@v0
         with:
           scope: chrome
+          shared-passes: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && 'managed' || '' }}
+        env:
+          STOOP_SECRET_KEY: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.STOOP_SECRET_KEY || '' }}
       - name: Check chrome kit
         shell: stoop sh {0}
         run: sh public/chrome/sync.sh check public/chrome public/site.css
@@ -66,6 +72,9 @@ jobs:
       - uses: jwaldrip/stoop@v0
         with:
           scope: ci
+          shared-passes: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && 'managed' || '' }}
+        env:
+          STOOP_SECRET_KEY: ${{ github.event.sender.type == 'User' && github.triggering_actor == github.event.sender.login && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.STOOP_SECRET_KEY || '' }}
       - run: iyi fmt --check
         shell: stoop sh {0}
       - run: iyi vet newsletter.iyi
